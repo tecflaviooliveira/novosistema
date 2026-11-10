@@ -105,39 +105,6 @@ export async function handleApi(request, env) {
       const origin = request.headers.get('Origin');
       if (origin !== new URL(request.url).origin) fail(403, 'Origem da solicitação inválida.');
     }
-    // Temporary, owner-authorized maintenance operation; removed after the confirmed reset.
-    if (pathname === '/api/maintenance/production-reset' && request.method === 'POST') {
-      if (!env.PRODUCTION_CLEANUP_TOKEN || !(Number(env.PRODUCTION_CLEANUP_EXPIRES_AT) > Date.now())) fail(404, 'Recurso não encontrado.');
-      const body = await bodyOf(request);
-      if (!equal(String(body.token || ''), env.PRODUCTION_CLEANUP_TOKEN)) fail(403, 'Operação não autorizada.');
-      if (body.cutoff !== '2026-11-10') fail(400, 'Data fora do alcance autorizado.');
-      const { results: rows } = await db.prepare('SELECT user_id, payload, revision, updated_at FROM user_data ORDER BY user_id').all();
-      const snapshotHash = await digest(JSON.stringify(rows));
-      let before = 0, after = 0;
-      const remaining = rows.map(row => {
-        const data = JSON.parse(row.payload);
-        const normalized = normalizeData(data, data.tecnico);
-        const keep = record => String(record.data || '').slice(0, 10) > body.cutoff;
-        const next = normalizeData({ records: data.records.filter(keep), archivedRecords: data.archivedRecords.filter(keep) }, data.tecnico);
-        before += normalized.archivedRecords.length;
-        after += next.archivedRecords.length;
-        return { ...row, next: JSON.stringify(next) };
-      });
-      const usersFingerprint = await digest(JSON.stringify((await db.prepare('SELECT * FROM users ORDER BY id').all()).results));
-      const summary = { cutoff: body.cutoff, accounts: rows.length, before, deleted: before - after, remaining: after, snapshotHash, usersFingerprint };
-      if (body.action === 'preview') return json({ ...summary, rows });
-      if (body.action !== 'execute' || body.confirm !== 'APAGAR TODAS AS O.S') fail(400, 'Confirmação inválida.');
-      if (body.snapshotHash !== snapshotHash) fail(409, 'Os dados mudaram após a cópia de segurança.');
-      if (!rows.length) return json({ ...summary, ok: true });
-      const cases = remaining.map(() => 'WHEN ? THEN ?').join(' ');
-      const matches = rows.map(() => '(user_id = ? AND revision = ?)').join(' OR ');
-      const args = remaining.flatMap(row => [row.user_id, row.next]);
-      args.push(now(), rows.length, ...rows.flatMap(row => [row.user_id, row.revision]), rows.length);
-      const update = db.prepare(`UPDATE user_data SET payload = CASE user_id ${cases} ELSE payload END, revision = revision + 1, updated_at = ? WHERE (SELECT COUNT(*) FROM user_data) = ? AND (SELECT COUNT(*) FROM user_data WHERE ${matches}) = ?`).bind(...args);
-      const result = await db.batch([update, db.prepare('DELETE FROM sessions')]);
-      if (result[0].meta.changes !== rows.length) fail(409, 'Os dados mudaram durante a operação. Nenhuma produção foi apagada.');
-      return json({ ...summary, ok: true });
-    }
     if (pathname === '/api/health' && request.method === 'GET') { await db.prepare('SELECT id FROM users LIMIT 1').first(); return json({ ok: true }); }
     if (pathname === '/api/auth/status' && request.method === 'GET') {
       const configured = !!await db.prepare('SELECT id FROM users LIMIT 1').first();

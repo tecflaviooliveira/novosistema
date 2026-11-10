@@ -70,12 +70,18 @@ export const App = {
   async reportScope() {
     if (this.user.role !== 'admin') return;
     const { users } = await this.api('/api/users');
+    const technicians = users.filter(user => user.role === 'user');
     const box = document.createElement('div'); box.className = 'scope-control';
     const label = document.createElement('label'); label.textContent = 'Produção de'; label.htmlFor = 'productionOwner';
     const select = document.createElement('select'); select.id = 'productionOwner';
     const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Todos os técnicos'; select.append(all);
-    for (const u of users) { const opt = document.createElement('option'); opt.value = u.id; opt.textContent = u.name + (u.active ? '' : ' (inativo)'); select.append(opt); }
-    select.value = new URLSearchParams(location.search).get('userId') || 'all';
+    for (const u of technicians) { const opt = document.createElement('option'); opt.value = u.id; opt.textContent = u.name + (u.active ? '' : ' (inativo)'); select.append(opt); }
+    const params = new URLSearchParams(location.search), requested = params.get('userId') || 'all';
+    select.value = technicians.some(user => user.id === requested) ? requested : 'all';
+    if (requested !== select.value) {
+      params.set('userId', select.value);
+      history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);
+    }
     select.onchange = () => { location.href = '/relatorio-producao.html?userId=' + encodeURIComponent(select.value); };
     box.append(label, select); document.getElementById('cloudStatus').after(box);
     this.status('Consulta: ' + select.selectedOptions[0]?.textContent);

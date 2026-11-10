@@ -1,4 +1,5 @@
 import { App } from '/app.js';
+import { getProductionRanking } from '/production-ranking.js';
 const message = document.getElementById('usersMessage');
 const action = async (user, change) => { try { await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify(change) }); await load(); message.className = 'message success'; message.textContent = 'Usuário atualizado.'; } catch(e) { message.className = 'message error'; message.textContent = e.message; } };
 function resetPassword(user) {
@@ -9,8 +10,25 @@ function resetPassword(user) {
  dialog.querySelector('form').onsubmit = async e => { e.preventDefault(); const btn = dialog.querySelector('[type=submit]'); btn.disabled = true; try { await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify({ password: new FormData(e.target).get('password') }) }); dialog.close(); message.textContent = 'Senha redefinida.'; } catch(error) { dialog.querySelector('.message').textContent = error.message; } finally { btn.disabled = false; } };
  document.body.append(dialog); dialog.showModal();
 }
+function renderProductionRanking(users) {
+ const { rows, total, leaders } = getProductionRanking(users);
+ const number = new Intl.NumberFormat('pt-BR');
+ const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+ const summary = document.getElementById('productionRankingSummary');
+ summary.textContent = !rows.length ? 'Nenhum usuário de produção cadastrado.' : !total ? 'Ainda não há O.S registradas pelos usuários.' : leaders.length === 1 ? `Maior produção: ${leaders[0].name}, com ${number.format(leaders[0].total)} O.S.` : `Empate na maior produção: ${leaders.map(user => user.name).join(', ')}, com ${number.format(leaders[0].total)} O.S cada.`;
+ const body = document.getElementById('productionRankingBody'); body.replaceChildren();
+ for (const user of rows) {
+  const row = document.createElement('tr');
+  for (const value of [total ? `${user.position}º` : '—', `${user.name} (${user.username})${user.active ? '' : ' · Inativo'}`, number.format(user.total), `${percent.format(user.share)}%`]) {
+   const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+  }
+  body.append(row);
+ }
+ document.getElementById('productionRankingTable').hidden = !rows.length;
+}
 async function load() {
  const { users } = await App.api('/api/users');
+ renderProductionRanking(users);
  document.getElementById('userCount').textContent = users.length;
  document.getElementById('totalCount').textContent = users.reduce((s, u) => s + u.total, 0);
  const body = document.getElementById('usersBody'); body.replaceChildren();
@@ -34,4 +52,10 @@ try {
 document.getElementById('createUser').onsubmit = async e => {
  e.preventDefault(); const btn = e.target.querySelector('[type=submit]'), msg = document.getElementById('createMessage'); btn.disabled = true; msg.textContent = '';
  try { await App.api('/api/users', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); e.target.reset(); msg.className = 'message success'; msg.textContent = 'Usuário cadastrado com produção separada.'; await load(); } catch(error) { msg.className = 'message error'; msg.textContent = error.message; } finally { btn.disabled = false; }
+};
+document.getElementById('refreshProductionRanking').onclick = async event => {
+ const button = event.currentTarget; button.disabled = true;
+ try { await load(); message.textContent = ''; }
+ catch(error) { message.className = 'message error'; message.textContent = error.message; }
+ finally { button.disabled = false; }
 };

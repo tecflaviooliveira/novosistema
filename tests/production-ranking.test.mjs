@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getProductionRanking } from '../public/production-ranking.js';
 
-const user = (name, total, extra = {}) => ({ name, username: name.toLowerCase(), role: 'user', active: true, total, ...extra });
+const user = (name, totalValue, extra = {}) => ({ name, username: name.toLowerCase(), role: 'user', active: true, total: 1, totalValue, ...extra });
 
-test('compares only production users and orders them by total O.S', () => {
-  const users = [user('Bruno', 2), user('Admin', 100, { role: 'admin' }), user('Ana', 6), user('Carlos', 0)];
+test('compares production users by reais even when the leader has fewer O.S', () => {
+  const users = [user('Bruno', 200, { total: 20 }), user('Admin', 10000, { role: 'admin' }), user('Ana', 600, { total: 2 }), user('Carlos', 0)];
   const ranking = getProductionRanking(users);
   assert.deepEqual(ranking.rows.map(row => [row.name, row.position, row.share]), [['Ana', 1, 75], ['Bruno', 2, 25], ['Carlos', 3, 0]]);
-  assert.equal(ranking.total, 8);
+  assert.equal(ranking.total, 800);
   assert.deepEqual(ranking.leaders.map(row => row.name), ['Ana']);
   assert.equal(users[0].name, 'Bruno');
 });
@@ -26,4 +26,10 @@ test('empty or zero production has no leader and no invalid percentage', () => {
   assert.equal(ranking.total, 0);
   assert.deepEqual(ranking.leaders, []);
   assert.ok(ranking.rows.every(row => row.share === 0));
+});
+
+test('currency ties and participation use cents, avoiding floating point differences', () => {
+  const ranking = getProductionRanking([user('Bruno', 0.1 + 0.2), user('Ana', 0.3), user('Carlos', 0.4)]);
+  assert.deepEqual(ranking.rows.map(row => [row.name, row.position, row.share]), [['Carlos', 1, 40], ['Ana', 2, 30], ['Bruno', 2, 30]]);
+  assert.equal(ranking.total, 1);
 });

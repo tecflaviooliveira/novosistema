@@ -224,8 +224,12 @@ export async function handleApi(request, env) {
     if (pathname === '/api/users' || pathname.startsWith('/api/users/')) {
       if (user.role !== 'admin') fail(403, 'Acesso permitido apenas a administradores.');
       if (pathname === '/api/users' && request.method === 'GET') {
-        const rows = await db.prepare("SELECT u.id, u.username, u.name, u.role, u.active, COALESCE(json_array_length(d.payload, '$.archivedRecords'), 0) AS total FROM users u LEFT JOIN user_data d ON d.user_id = u.id ORDER BY u.name").all();
-        return json({ users: rows.results.map(u => ({ ...publicUser(u), total: u.total })) });
+        const rows = await db.prepare(`SELECT u.id, u.username, u.name, u.role, u.active,
+          COALESCE(json_array_length(d.payload, '$.archivedRecords'), 0) AS total,
+          ROUND(COALESCE((SELECT SUM(COALESCE(json_extract(m.value, '$.taxaTotal'), 0) + COALESCE(json_extract(m.value, '$.aprovadaTotal'), 0))
+            FROM json_each(d.payload, '$.monthlyReports') m), 0), 2) AS totalValue
+          FROM users u LEFT JOIN user_data d ON d.user_id = u.id ORDER BY u.name`).all();
+        return json({ users: rows.results.map(u => ({ ...publicUser(u), total: u.total, totalValue: u.totalValue })) });
       }
       if (pathname === '/api/users' && request.method === 'POST') {
         const body = await bodyOf(request), c = credentials(body), role = body.role;

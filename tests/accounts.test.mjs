@@ -60,6 +60,40 @@ test('tenant separation, administrator views and protection against stale saves'
  assert.equal((await f.request('/api/data',payload,admin.cookie,'POST','https://attacker.test')).status,403);
  f.env.DB.close();
 });
+test('administrator user comparison returns the report value without double counting history', async () => {
+ const f = fixture();
+ try {
+  const admin = await f.setup();
+  const created = await f.request('/api/users', { name: 'Produção', username: 'producao', password, role: 'user' }, admin.cookie);
+  const empty = await f.request('/api/users', { name: 'Sem produção', username: 'semproducao', password, role: 'user' }, admin.cookie);
+  const producer = await f.request('/api/auth/login', { username: 'producao', password });
+  const records = [
+   { os: '1', data: '2026-10-01', status: 'orcamento', taxa: 'taxa', valor: 999 },
+   { os: '2', data: '2026-11-01', status: 'orcamento', taxa: 'outros', valor: 35.25 },
+   { os: '3', data: '2026-11-02', status: 'aprovada', valor: 274.75 },
+   { os: '4', data: '2026-11-03', status: 'orcamento', taxa: 'isento', valor: 1000 },
+   { os: '5', data: '2026-11-04', status: 'garantia', valor: 1000 },
+   { os: '6', data: '2026-11-05', status: 'remoto', valor: 1000 }
+  ];
+  assert.equal((await f.request('/api/data', { records, archivedRecords: records, revision: 0 }, producer.cookie)).status, 200);
+  assert.equal((await f.request('/api/users', undefined, producer.cookie)).status, 403);
+  let overview = await f.request('/api/users', undefined, admin.cookie);
+  assert.equal(overview.status, 200);
+  let production = overview.data.users.find(user => user.id === created.data.user.id);
+  assert.equal(production.totalValue, 410);
+  assert.equal(production.total, 6);
+  assert.equal(overview.data.users.find(user => user.id === empty.data.user.id).totalValue, 0);
+  const report = (await f.request('/api/data?userId=' + created.data.user.id, undefined, admin.cookie)).data;
+  assert.equal(production.totalValue, report.monthlyReports.reduce((sum, month) => sum + month.taxaTotal + month.aprovadaTotal, 0));
+  // Edits and deletions must be reflected without retaining stale amounts.
+  assert.equal((await f.request('/api/data', { records: [{ ...records[2], valor: 0.3 }], archivedRecords: [], revision: 1 }, producer.cookie)).status, 200);
+  overview = await f.request('/api/users', undefined, admin.cookie);
+  production = overview.data.users.find(user => user.id === created.data.user.id);
+  assert.equal(production.totalValue, 0.3);
+  assert.equal(production.total, 1);
+ } finally { f.env.DB.close(); }
+});
+
 test('admin roles, resets, deactivation and logout invalidate access', async () => {
  const f=fixture(),admin=await f.setup();
  const created=await f.request('/api/users',{name:'Admin 2',username:'admin2',password,role:'admin'},admin.cookie); const id=created.data.user.id;

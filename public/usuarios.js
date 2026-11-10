@@ -13,13 +13,14 @@ function resetPassword(user) {
 function renderProductionRanking(users) {
  const { rows, total, leaders } = getProductionRanking(users);
  const number = new Intl.NumberFormat('pt-BR');
+ const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
  const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
  const summary = document.getElementById('productionRankingSummary');
- summary.textContent = !rows.length ? 'Nenhum usuário de produção cadastrado.' : !total ? 'Ainda não há O.S registradas pelos usuários.' : leaders.length === 1 ? `Maior produção: ${leaders[0].name}, com ${number.format(leaders[0].total)} O.S.` : `Empate na maior produção: ${leaders.map(user => user.name).join(', ')}, com ${number.format(leaders[0].total)} O.S cada.`;
+ summary.textContent = !rows.length ? 'Nenhum usuário de produção cadastrado.' : !total ? 'Ainda não há valor de produção registrado pelos usuários.' : leaders.length === 1 ? `Maior valor de produção: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor de produção: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
  const body = document.getElementById('productionRankingBody'); body.replaceChildren();
  for (const user of rows) {
   const row = document.createElement('tr');
-  for (const value of [total ? `${user.position}º` : '—', `${user.name} (${user.username})${user.active ? '' : ' · Inativo'}`, number.format(user.total), `${percent.format(user.share)}%`]) {
+  for (const value of [total ? `${user.position}º` : '—', `${user.name} (${user.username})${user.active ? '' : ' · Inativo'}`, currency.format(user.totalValue), number.format(user.total), `${percent.format(user.share)}%`]) {
    const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
   }
   body.append(row);

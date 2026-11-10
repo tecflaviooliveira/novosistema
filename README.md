@@ -20,6 +20,8 @@ Use **Salvar PDF** para baixar a ficha pelo diálogo de impressão do navegador.
 
 O servidor protege todas as contas antes e depois das alterações. As cópias completas ficam no armazenamento privado R2, com retenção de 30 dias, e uma rotina na nuvem cria e verifica uma cópia diária às 2h em `America/Sao_Paulo`, mesmo com o aplicativo fechado. As contas sem O.S também são incluídas. Na tela **Backups**, administradores podem conferir data, total de contas e registros, baixar o JSON verificado ou criar outra cópia.
 
+Planilhas e relatórios ficam em `backups/usuarios/LOGIN-ID/AAAA-MM-DD/`, separados nas subpastas `planilhas` e `relatorios`. Na tela **Backups**, o botão **Planilhas e relatórios** mostra essas pastas e os downloads de cada usuário. A planilha CSV pode ser aberta no Excel; o relatório HTML pode ser aberto no navegador e impresso como PDF. A cópia completa do sistema fica separada em `backups/sistema/AAAA-MM-DD/`.
+
 Consulte [BACKUP_AUTOMATION.md](BACKUP_AUTOMATION.md) para o protocolo do agendamento, recuperação de falhas e aquisição de acesso sem credenciais em arquivos ou prompts. A migração `0001_backups.sql` adiciona somente o catálogo; os arquivos ficam fora do banco principal. O download e a rotina diária verificam o checksum do arquivo. Sessões abertas e segredos de ambiente são excluídos dos backups.
 
 ## Desenvolvimento local

@@ -1,4 +1,4 @@
-import { backupBeforeChange, backupAfterChange, createBackup, listBackups, downloadBackup, handleBackupJob, backupJobInstructions } from './backups.mjs';
+import { backupBeforeChange, backupAfterChange, createBackup, listBackups, downloadBackup, listBackupFiles, downloadBackupFile, handleBackupJob, backupJobInstructions } from './backups.mjs';
 const COOKIE = 'producao_session';
 const SESSION_SECONDS = 60 * 60 * 12;
 const MAX_BODY = 1500000;
@@ -154,10 +154,13 @@ export async function handleApi(request, env) {
     }
     const user = await getSession(request, db);
     if (!user) fail(401, 'Entre na sua conta para continuar.');
-    if (pathname === '/api/backups' || pathname.startsWith('/api/backups/')) {
+    if (pathname === '/api/backups' || pathname.startsWith('/api/backups/') || pathname.startsWith('/api/backup-files/')) {
       if (user.role !== 'admin') fail(403, 'Acesso permitido apenas a administradores.');
       if (pathname === '/api/backups' && request.method === 'GET') return json(await listBackups(env));
       if (pathname === '/api/backups' && request.method === 'POST') return json({ ok: true, copy: await createBackup(env, 'manual'), backup: { ok: true } }, 201);
+      const folderMatch = pathname.match(/^\/api\/backups\/([^/]+)\/files$/);
+      if (folderMatch && request.method === 'GET') return json(await listBackupFiles(env, decodeURIComponent(folderMatch[1])));
+      if (pathname.startsWith('/api/backup-files/') && request.method === 'GET') return await downloadBackupFile(env, decodeURIComponent(pathname.slice('/api/backup-files/'.length)));
       if (pathname.startsWith('/api/backups/') && request.method === 'GET') return await downloadBackup(env, decodeURIComponent(pathname.slice('/api/backups/'.length)));
     }
     if (pathname === '/api/auth/me' && request.method === 'GET') return json({ user: publicUser(user) });

@@ -3,6 +3,7 @@
   "dialect": "sqlite",
   "entries": [
     { "idx": 0, "version": "6", "when": 1794340800000, "tag": "0000_users", "breakpoints": true },
-    { "idx": 1, "version": "6", "when": 1794340801000, "tag": "0001_backups", "breakpoints": true }
+    { "idx": 1, "version": "6", "when": 1794340801000, "tag": "0001_backups", "breakpoints": true },
+    { "idx": 2, "version": "6", "when": 1794340802000, "tag": "0002_backup_files", "breakpoints": true }
   ]
 }

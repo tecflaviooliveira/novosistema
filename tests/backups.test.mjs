@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { handleApi } from '../worker/api.mjs';
-import { createBackup, listBackups, downloadBackup } from '../worker/backups.mjs';
+import { createBackup, listBackups, downloadBackup, listBackupFiles, downloadBackupFile } from '../worker/backups.mjs';
+import { buildUserBackupFiles } from '../worker/backup-files.mjs';
 import { localDatabase } from '../scripts/sqlite.mjs';
 
 function memoryBucket() {
   const objects = new Map();
   return {
-    objects, failWrites: false,
-    async put(key, value, options = {}) { if (this.failWrites) throw Error('Test storage failure'); objects.set(key, { value, options }); return this.head(key); },
+    objects, failWrites: false, writeCount: 0, failAfter: Infinity,
+    async put(key, value, options = {}) { this.writeCount++; if (this.failWrites || this.writeCount > this.failAfter) throw Error('Test storage failure'); objects.set(key, { value, options }); return this.head(key); },
     async head(key) { const object = objects.get(key); return object ? { size: Buffer.byteLength(object.value), customMetadata: object.options.customMetadata } : null; },
-    async get(key) { const object = objects.get(key); return object ? { ...(await this.head(key)), text: async () => object.value } : null; },
+    async get(key) { const object = objects.get(key); return object ? { ...(await this.head(key)), text: async () => object.value, arrayBuffer: async () => Uint8Array.from(Buffer.from(object.value)).buffer } : null; },
     async delete(key) { objects.delete(key); }
   };
 }
@@ -126,5 +127,60 @@ test('the unattended writer requires a fresh signature, creates a complete daily
   assert.equal((await signed('daily')).data.backup.id, daily.data.backup.id);
   assert.equal((await signed('verify')).data.verified, true);
   assert.equal((await signed('download')).status, 400);
+  f.env.DB.close();
+});
+
+test('each account has its own spreadsheet and report folder, including accounts without records', async () => {
+  const f = await fixture();
+  const item = { os: 'PRIVATE-FIRST', modelo: '=HYPERLINK("test")', serie: '<script>alert(1)</script>', data: '2026-11-10', status: 'remoto' };
+  const saved = await f.request('/api/data', { records: [item], archivedRecords: [], revision: 0 }, f.first);
+  const copy = saved.data.backup.copy;
+  assert.equal(copy.files, 6);
+  const listing = await f.request('/api/backups/' + copy.id + '/files', undefined, f.admin);
+  assert.equal(listing.status, 200); assert.equal(listing.data.files.length, 6);
+  assert.equal((await f.request('/api/backups/' + copy.id + '/files', undefined, f.first)).status, 403);
+  const files = listing.data.files;
+  for (const user of [f.admin.data.user, f.first.data.user, f.second.data.user]) {
+    const accountFiles = files.filter(file => file.userId === user.id);
+    assert.deepEqual(accountFiles.map(file => file.category).sort(), ['planilha', 'relatorio']);
+    assert.ok(accountFiles.every(file => file.folder.startsWith('backups/usuarios/' + user.username + '-' + user.id + '/')));
+    const sheet = accountFiles.find(file => file.category === 'planilha');
+    const report = accountFiles.find(file => file.category === 'relatorio');
+    const csvResponse = await downloadBackupFile(f.env, sheet.id);
+    const csv = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await csvResponse.arrayBuffer());
+    assert.ok(csv.startsWith('\uFEFF')); assert.match(csvResponse.headers.get('Content-Type'), /text\/csv/);
+    assert.ok(!csv.includes('pbkdf2'));
+    const html = await (await downloadBackupFile(f.env, report.id)).text();
+    assert.ok(html.includes('Modelos mais frequentes')); assert.ok(!html.includes('<script>'));
+    if (user.id === f.first.data.user.id) { assert.ok(csv.includes('PRIVATE-FIRST')); assert.ok(csv.includes("'=HYPERLINK")); }
+    else assert.ok(!csv.includes('PRIVATE-FIRST'));
+  }
+  const object = await f.env.DB.prepare('SELECT * FROM backups WHERE id = ?').bind(copy.id).first();
+  assert.ok(object.object_key.startsWith('backups/sistema/'));
+  const whole = JSON.parse(await (await downloadBackup(f.env, copy.id)).text());
+  assert.equal(whole.version, 2); assert.equal(whole.files.length, 6);
+  const file = files[0];
+  assert.equal((await f.request('/api/backup-files/' + file.id, undefined, f.second)).status, 403);
+  f.env.DB.close();
+});
+
+test('folder exports escape HTML and use the supplied local date rather than the UTC date', () => {
+  const user = { id: 'id-1', username: 'nome@example.com', name: '<img src=x onerror=alert(1)>' };
+  const data = [{ user_id: user.id, payload: { records: [{ os: '1', modelo: '<script>alert(1)</script>', data: '2026-11-10', status: 'remoto' }], archivedRecords: [] } }];
+  const files = buildUserBackupFiles([user], data, 'snapshot', '2026-11-11T01:00:00.000Z', '2026-11-10');
+  assert.ok(files.every(file => file.objectKey.includes('/2026-11-10/')));
+  assert.ok(files.every(file => !file.objectKey.includes('@') && !file.objectKey.includes('..')));
+  const report = files.find(file => file.category === 'relatorio').content;
+  assert.ok(report.includes('&lt;img')); assert.ok(report.includes('&lt;script&gt;')); assert.ok(!report.includes('<img') && !report.includes('<script>'));
+});
+
+test('a partial folder upload is cleaned up and is not advertised as a completed backup', async () => {
+  const f = await fixture();
+  const oldKeys = [...f.env.BUCKET.objects.keys()].sort();
+  const before = (await f.env.DB.prepare('SELECT COUNT(*) AS n FROM backups').first()).n;
+  f.env.BUCKET.failAfter = f.env.BUCKET.writeCount + 1;
+  await assert.rejects(() => createBackup(f.env, 'manual'), /storage failure/);
+  assert.deepEqual([...f.env.BUCKET.objects.keys()].sort(), oldKeys);
+  assert.equal((await f.env.DB.prepare('SELECT COUNT(*) AS n FROM backups').first()).n, before);
   f.env.DB.close();
 });

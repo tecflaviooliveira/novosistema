@@ -2,6 +2,8 @@
 
 O servidor cria cópias completas antes e depois das alterações de produção e de contas. Os arquivos JSON ficam no R2 privado `BUCKET`; a tabela `backups` contém apenas o catálogo. A retenção é de 30 dias. Cópias com o mesmo estado são reaproveitadas, e o backup diário tem uma única cópia por dia no fuso `America/Sao_Paulo`.
 
+As novas cópias usam o formato 2. A cópia completa fica em `backups/sistema/AAAA-MM-DD/`. Cada conta tem uma pasta em `backups/usuarios/LOGIN-ID/AAAA-MM-DD/`, com subpastas `planilhas/` (CSV com UTF-8 e proteção contra fórmulas) e `relatorios/` (HTML estático imprimível). Os arquivos individuais não incluem hashes de senha. O catálogo `backup_files` relaciona cada arquivo à conta e ao snapshot. A rotina diária verifica também os arquivos de todas as pastas. A retenção remove em conjunto os arquivos individuais e a cópia completa expirada. Cópias antigas permanecem disponíveis no formato JSON original.
+
 As cópias incluem usuários, perfis, hashes de senha, produção atual, histórico, resumos e eventual importação inicial pendente. Não incluem senhas em texto, cookies, sessões, tokens de serviço ou segredos de ambiente. Administradores podem listar, criar e baixar cópias na tela **Backups**. Usuários comuns não têm acesso aos arquivos globais.
 
 ## Rotina na nuvem

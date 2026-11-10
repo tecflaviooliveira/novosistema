@@ -48,10 +48,8 @@ export const App = {
     for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Técnicos', '/usuarios.html#producao'], ['Cadastros', '/usuarios.html#cadastros']] : [])]) {
       const a = document.createElement('a'); a.textContent = label; a.href = href;
       if (href.startsWith('/usuarios.html#')) a.dataset.adminView = href.split('#')[1];
-      if (label === 'Cadastros') a.className = 'registration-link';
       bar.append(a);
     }
-    const password = document.createElement('button'); password.textContent = 'Trocar senha'; password.type = 'button'; password.onclick = () => this.changePassword(); bar.append(password);
     const logout = document.createElement('button'); logout.textContent = 'Sair'; logout.type = 'button'; logout.onclick = async () => {
       if (this.pendingSave && !await this.pendingSave()) return;
       try { await this.api('/api/auth/logout', { method: 'POST', body: '{}' }); this.clearSession(); for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.endsWith(':' + this.user.id)) localStorage.removeItem(k); } location.replace('/login.html'); } catch (e) { this.status(e.message, true); }

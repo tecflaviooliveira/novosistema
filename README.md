@@ -16,6 +16,12 @@ Cada conta tem sua linha em `user_data`. As gravações usam revisão para imped
 
 Use **Salvar PDF** para baixar a ficha pelo diálogo de impressão do navegador. A rotina antiga de gerar PDF usando um navegador instalado no Windows foi substituída na versão em nuvem.
 
+## Backups automáticos
+
+O servidor protege todas as contas antes e depois das alterações. As cópias completas ficam no armazenamento privado R2, com retenção de 30 dias, e uma rotina na nuvem cria e verifica uma cópia diária às 2h em `America/Sao_Paulo`, mesmo com o aplicativo fechado. As contas sem O.S também são incluídas. Na tela **Backups**, administradores podem conferir data, total de contas e registros, baixar o JSON verificado ou criar outra cópia.
+
+Consulte [BACKUP_AUTOMATION.md](BACKUP_AUTOMATION.md) para o protocolo do agendamento, recuperação de falhas e aquisição de acesso sem credenciais em arquivos ou prompts. A migração `0001_backups.sql` adiciona somente o catálogo; os arquivos ficam fora do banco principal. O download e a rotina diária verificam o checksum do arquivo. Sessões abertas e segredos de ambiente são excluídos dos backups.
+
 ## Desenvolvimento local
 
 Requer Node.js 22.13 ou superior, com `node:sqlite` disponível. Não requer instalar dependências.
@@ -32,7 +38,7 @@ npm test
 npm run build
 ```
 
-`public/` contém as telas; `worker/api.mjs`, as regras e permissões; `worker/router.mjs`, as rotas; `scripts/build.mjs`, o empacotamento em um Worker ESM. A migração versionada fica em `drizzle/`. O manifesto `.openai/hosting.json` declara o projeto Sites e a ligação D1 `DB`.
+`public/` contém as telas; `worker/api.mjs`, as regras e permissões; `worker/backups.mjs`, as cópias e verificações; `worker/router.mjs`, as rotas; `scripts/build.mjs`, o empacotamento em um Worker ESM. As migrações versionadas ficam em `drizzle/`. O manifesto `.openai/hosting.json` declara o projeto Sites, a ligação D1 `DB` e o armazenamento privado R2 `BUCKET`.
 
 Configure `BOOTSTRAP_TOKEN` como segredo de ambiente no provedor. Nunca adicione senhas, tokens, arquivos de produção, banco local ou backups ao repositório. Após o cadastro inicial, as rotas de configuração e importação inicial são bloqueadas automaticamente.
 

@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
+import { handleApi } from '../worker/api.mjs';
+import { createBackup, listBackups, downloadBackup } from '../worker/backups.mjs';
+import { localDatabase } from '../scripts/sqlite.mjs';
+
+function memoryBucket() {
+  const objects = new Map();
+  return {
+    objects, failWrites: false,
+    async put(key, value, options = {}) { if (this.failWrites) throw Error('Test storage failure'); objects.set(key, { value, options }); return this.head(key); },
+    async head(key) { const object = objects.get(key); return object ? { size: Buffer.byteLength(object.value), customMetadata: object.options.customMetadata } : null; },
+    async get(key) { const object = objects.get(key); return object ? { ...(await this.head(key)), text: async () => object.value } : null; },
+    async delete(key) { objects.delete(key); }
+  };
+}
+
+async function fixture() {
+  const env = { DB: localDatabase(), BUCKET: memoryBucket(), BACKUPS_REQUIRED: '1', BOOTSTRAP_TOKEN: crypto.randomUUID() };
+  const request = async (path, body, session, method = body === undefined ? 'GET' : 'POST') => {
+    const response = await handleApi(new Request('https://production.test' + path, { method, headers: { Origin: 'https://production.test', 'Content-Type': 'application/json', Cookie: session?.cookie || '', 'X-Production-Session': session?.data?.sessionToken || '' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), env);
+    const text = await response.text();
+    return { status: response.status, data: JSON.parse(text), text, cookie: response.headers.get('Set-Cookie')?.split(';')[0], headers: response.headers };
+  };
+  const admin = await request('/api/auth/setup', { token: env.BOOTSTRAP_TOKEN, name: 'Administrador', username: 'admin', password: 'teste123' });
+  assert.equal(admin.status, 201);
+  for (const username of ['tecnico1', 'tecnico2']) assert.equal((await request('/api/users', { name: username, username, password: 'teste123', role: 'user' }, admin)).status, 201);
+  const first = await request('/api/auth/login', { username: 'tecnico1', password: 'teste123' });
+  const second = await request('/api/auth/login', { username: 'tecnico2', password: 'teste123' });
+  return { env, request, admin, first, second };
+}
+
+test('automatic files cover every account, including empty accounts, and can be downloaded only by admins', async () => {
+  const f = await fixture();
+  const record = { os: '1', modelo: 'L3250', data: '2026-11-10', status: 'remoto' };
+  const saved = await f.request('/api/data', { records: [record], archivedRecords: [], revision: 0 }, f.first);
+  assert.equal(saved.status, 200); assert.equal(saved.data.backup.ok, true); assert.equal(saved.data.backup.copy.accounts, 3);
+  const copy = saved.data.backup.copy;
+  const downloaded = await f.request('/api/backups/' + copy.id, undefined, f.admin);
+  assert.equal(downloaded.status, 200); assert.match(downloaded.headers.get('Content-Disposition'), /attachment/);
+  assert.equal(downloaded.data.users.length, 3); assert.equal(downloaded.data.userData.length, 3);
+  assert.equal(downloaded.data.userData.reduce((n, d) => n + d.payload.archivedRecords.length, 0), 1);
+  assert.equal(downloaded.data.users.filter(u => u.role === 'admin').length, 1);
+  assert.ok(downloaded.data.users.every(u => u.password_hash.startsWith('pbkdf2')));
+  assert.ok(!downloaded.text.includes('teste123')); assert.ok(!downloaded.text.includes(f.first.data.sessionToken)); assert.equal(downloaded.data.sessions, undefined);
+  assert.equal((await f.request('/api/backups', undefined, f.first)).status, 403);
+  assert.equal((await f.request('/api/backups/' + copy.id, undefined, f.first)).status, 403);
+  assert.equal((await f.request('/api/backups')).status, 401);
+  // An O.S with the same number in another account remains a separate record in the full backup.
+  const other = await f.request('/api/data', { records: [record], archivedRecords: [], revision: 0 }, f.second);
+  assert.equal(other.data.backup.copy.records, 2);
+  assert.equal((await f.request('/api/backups', undefined, f.admin)).data.enabled, true);
+  f.env.DB.close();
+});
+
+test('existing records are protected before deletion and account changes generate new backups', async () => {
+  const f = await fixture();
+  const item = { os: '1', modelo: 'L3150', data: '2026-11-10', status: 'garantia' };
+  const saved = await f.request('/api/data', { records: [item], archivedRecords: [], revision: 0 }, f.first);
+  const removed = await f.request('/api/data', { records: [], archivedRecords: [], revision: 1 }, f.first);
+  assert.equal(removed.status, 200); assert.equal(removed.data.backup.copy.records, 0);
+  assert.equal((await f.request('/api/backups/' + saved.data.backup.copy.id, undefined, f.admin)).data.userData.find(d => d.user_id === f.first.data.user.id).payload.records.length, 1);
+  const changed = await f.request('/api/users/' + f.second.data.user.id, { active: false }, f.admin, 'PATCH');
+  assert.equal(changed.status, 200); assert.equal(changed.data.backup.ok, true);
+  const copy = await f.request('/api/backups/' + changed.data.backup.copy.id, undefined, f.admin);
+  assert.equal(copy.data.users.find(u => u.id === f.second.data.user.id).active, 0);
+  f.env.DB.close();
+});
+
+test('unchanged data is reused, concurrent daily requests are idempotent, and retention prunes only old backup files', async () => {
+  const f = await fixture();
+  const initial = await createBackup(f.env);
+  const again = await createBackup(f.env); assert.equal(again.id, initial.id); assert.equal(again.reused, true);
+  const daily = await Promise.all([createBackup(f.env, 'daily'), createBackup(f.env, 'daily')]);
+  assert.equal(daily[0].id, daily[1].id);
+  assert.equal((await f.env.DB.prepare("SELECT COUNT(*) AS n FROM backups WHERE kind = 'daily'").first()).n, 1);
+  const old = await f.env.DB.prepare('SELECT * FROM backups WHERE id = ?').bind(initial.id).first();
+  await f.env.DB.prepare('UPDATE backups SET created_at = ? WHERE id = ?').bind('2020-01-01T00:00:00.000Z', initial.id).run();
+  await createBackup(f.env, 'manual');
+  assert.equal(await f.env.DB.prepare('SELECT id FROM backups WHERE id = ?').bind(initial.id).first(), null);
+  assert.equal(await f.env.BUCKET.head(old.object_key), null);
+  assert.equal((await f.env.DB.prepare('SELECT COUNT(*) AS n FROM users').first()).n, 3);
+  assert.equal((await f.env.DB.prepare('SELECT COUNT(*) AS n FROM user_data').first()).n, 3);
+  f.env.DB.close();
+});
+
+test('a failed backup before a write prevents data loss and damaged downloads fail verification', async () => {
+  const f = await fixture();
+  const original = await f.request('/api/data', undefined, f.first);
+  f.env.BUCKET.objects.clear(); f.env.BUCKET.failWrites = true;
+  const saved = await f.request('/api/data', { records: [{ os: '1', status: 'remoto', data: '2026-11-10' }], archivedRecords: [], revision: 0 }, f.first);
+  assert.equal(saved.status, 500); // An unexpected storage error is sanitized by the API.
+  assert.equal((await f.request('/api/data', undefined, f.first)).data.revision, original.data.revision);
+  f.env.BUCKET.failWrites = false;
+  const copy = await createBackup(f.env, 'manual');
+  const row = await f.env.DB.prepare('SELECT object_key FROM backups WHERE id = ?').bind(copy.id).first();
+  f.env.BUCKET.objects.get(row.object_key).value = '{}';
+  await assert.rejects(() => downloadBackup(f.env, copy.id), /integridade/);
+  f.env.DB.close();
+});
+
+test('a post-save backup failure is explicit while the saved production remains available', async () => {
+  const f = await fixture(); await createBackup(f.env);
+  f.env.BUCKET.failWrites = true;
+  const result = await f.request('/api/data', { records: [{ os: '1', data: '2026-11-10', status: 'remoto' }], archivedRecords: [], revision: 0 }, f.first);
+  assert.equal(result.status, 200); assert.equal(result.data.backup.ok, false);
+  assert.equal((await f.request('/api/data', undefined, f.first)).data.records.length, 1);
+  f.env.BUCKET.failWrites = false;
+  assert.equal((await createBackup(f.env)).records, 1);
+  f.env.DB.close();
+});
+
+test('the unattended writer requires a fresh signature, creates a complete daily copy and verifies it without exposing data', async () => {
+  const f = await fixture();
+  const key = createHash('sha256').update('test-service-token').digest(); f.env.BACKUP_SIGNING_KEY = key.toString('hex');
+  const signed = async (action, offset = 0, tampered = false) => {
+    const body = JSON.stringify({ action }), timestamp = String(Math.floor(Date.now() / 1000) + offset);
+    const signature = createHmac('sha256', key).update(timestamp + '\n' + body).digest('hex');
+    const response = await handleApi(new Request('https://production.test/api/backup-job', { method: 'POST', headers: { Origin: 'https://production.test', 'Content-Type': 'application/json', 'X-Backup-Timestamp': timestamp, 'X-Backup-Signature': tampered ? '0'.repeat(64) : signature }, body }), f.env);
+    return { status: response.status, data: await response.json() };
+  };
+  assert.equal((await f.request('/api/backup-job', { action: 'daily' })).status, 401);
+  assert.equal((await signed('daily', -600)).status, 401); assert.equal((await signed('daily', 0, true)).status, 401);
+  const daily = await signed('daily'); assert.equal(daily.status, 200); assert.equal(daily.data.verified, true); assert.equal(daily.data.backup.accounts, 3); assert.equal(daily.data.users, undefined);
+  assert.equal((await signed('daily')).data.backup.id, daily.data.backup.id);
+  assert.equal((await signed('verify')).data.verified, true);
+  assert.equal((await signed('download')).status, 400);
+  f.env.DB.close();
+});

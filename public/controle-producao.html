@@ -1092,8 +1092,6 @@
     const MAX_ROWS = 30;
     const STORAGE_KEY = App.scope('controle-producao-registros');
     const TECNICO_KEY = App.scope('controle-producao-tecnico');
-    const BACKUP_KEY = App.scope('controle-producao-last-pdf-backup');
-    const BACKUP_API = '/api/backup-pdf';
     const DATA_API = '/api/data';
     const app = document.querySelector('.app');
     const form = document.getElementById('entryForm');
@@ -1143,7 +1141,6 @@
     let archivedRecords = [];
     let foundIndex = -1;
     let editIndex = -1;
-    let backupTimer = null;
     let saveFileTimer = null;
     let entryDateSelection = null;
     let taxaSelection = null;
@@ -1251,7 +1248,6 @@
     function saveRecords() {
       saveRecordsToStorage();
       updateRecordStats();
-      queueDailyBackup();
       queueSaveToFile();
     }
 
@@ -1931,37 +1927,6 @@
         </body>
         </html>`;
     }
-
-    function getBackupFilename() {
-      const tecnico = (loadTecnico() || 'controle').toLowerCase().replace(/\s+/g, '-');
-      return `backup-controle-producao-${tecnico}-${todayISO()}`;
-    }
-
-    function getNewTableBackupFilename() {
-      const tecnico = (loadTecnico() || 'controle').toLowerCase().replace(/\s+/g, '-');
-      const timestamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
-      return `tabela-controle-producao-${tecnico}-${timestamp}`;
-    }
-
-    async function saveCurrentTableBackup(filename) {
-      const response = await fetch(BACKUP_API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          html: buildTableDocumentHtml(false, filename),
-          filename
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('Não foi possível salvar a tabela em PDF.');
-      }
-
-      return response.json();
-    }
-
-    async function runDailyBackup() { /* Persistent storage is provided by the cloud database. */ }
-    function queueDailyBackup() {}
 
     function openTableWindow(shouldPrint = false, documentTitle = 'Tabela - Controle de Produção', sourceRecords = records) {
       const tableWindow = window.open('', '_blank');
@@ -2664,7 +2629,6 @@
       updateRecordStats();
       updateSheetFooter(document);
       renderTable();
-      runDailyBackup();
     }).catch(error => {
       App.status('Não foi possível carregar sua produção: ' + error.message + ' Recarregue a página.', true);
       document.querySelectorAll('input, select, button').forEach(el => { if (!el.closest('.account-bar')) el.disabled = true; });

@@ -5,10 +5,12 @@ export const App = {
   conflicted: false,
   dirty: false,
   editGeneration: 0,
+  backupWarning: null,
   async api(url, options = {}) {
     let sessionToken = null;
     try { sessionToken = sessionStorage.getItem(this.sessionKey); } catch {}
     const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(sessionToken ? { 'X-Production-Session': sessionToken } : {}), ...options.headers } });
+    if (response.ok && options.raw) return response;
     const data = await response.json();
     if (!response.ok) {
       if (response.status === 401 && !location.pathname.includes('login')) { this.clearSession(); location.replace('/login.html'); }
@@ -16,6 +18,7 @@ export const App = {
       throw Object.assign(new Error(data.error || 'Não foi possível concluir.'), { status: response.status });
     }
     if (data.sessionToken) sessionStorage.setItem(this.sessionKey, data.sessionToken);
+    if (data.backup) this.backupWarning = data.backup.ok ? null : data.backup.error;
     return data;
   },
   clearSession() { try { sessionStorage.removeItem(this.sessionKey); } catch {} },
@@ -27,6 +30,7 @@ export const App = {
     this.status('Alterações pendentes de envio à nuvem.');
   },
   status(message, error = false) {
+    if (this.backupWarning && !error) { message += ' ' + this.backupWarning; error = true; }
     let el = document.getElementById('cloudStatus');
     if (!el) { el = document.createElement('div'); el.id = 'cloudStatus'; el.className = 'cloud-status'; el.setAttribute('role', 'status'); document.querySelector('.account-bar')?.after(el); }
     el.textContent = message; el.dataset.state = error ? 'error' : 'ok';
@@ -41,7 +45,7 @@ export const App = {
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = this.user.role !== 'admin'; });
     const bar = document.createElement('nav'); bar.className = 'account-bar'; bar.setAttribute('aria-label', 'Conta e navegação');
     const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Usuário'}`; bar.append(name);
-    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html']] : [])]) {
+    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html'], ['Backups', '/backups.html']] : [])]) {
       const a = document.createElement('a'); a.textContent = label; a.href = href; bar.append(a);
     }
     const password = document.createElement('button'); password.textContent = 'Trocar senha'; password.type = 'button'; password.onclick = () => this.changePassword(); bar.append(password);

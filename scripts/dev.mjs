@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { createHandler } from '../worker/router.mjs';
 import { localDatabase } from './sqlite.mjs';
+import { localBucket } from './local-bucket.mjs';
 fs.mkdirSync('.local', { recursive: true });
-const env = { DB: localDatabase('.local/production.sqlite'), BOOTSTRAP_TOKEN: process.env.BOOTSTRAP_TOKEN || randomBytes(32).toString('hex') };
+const env = { DB: localDatabase('.local/production.sqlite'), BUCKET: localBucket('.local/backups'), BACKUPS_REQUIRED: '1', BOOTSTRAP_TOKEN: process.env.BOOTSTRAP_TOKEN || randomBytes(32).toString('hex'), BACKUP_SIGNING_KEY: process.env.BACKUP_SIGNING_KEY };
 const server = http.createServer(async (req, res) => {
   try {
     const assets = Object.fromEntries(fs.readdirSync('public').filter(n => /\.(html|css|js)$/.test(n)).map(n => ['/' + n, fs.readFileSync('public/' + n, 'utf8')]));

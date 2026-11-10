@@ -1,3 +1,4 @@
+import { backupBeforeChange, backupAfterChange, createBackup, listBackups, downloadBackup, handleBackupJob, backupJobInstructions } from './backups.mjs';
 const COOKIE = 'producao_session';
 const SESSION_SECONDS = 60 * 60 * 12;
 const MAX_BODY = 1500000;
@@ -79,13 +80,13 @@ async function getSession(request, db) {
 function cookie(request, token) {
   return `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/${token ? '' : '; Max-Age=0'}${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`;
 }
-async function startSession(request, db, user, status = 200) {
+async function startSession(request, db, user, status = 200, backup = null) {
   const token = random(), sessionToken = random();
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Date.now()),
     db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await digest(token + ':' + sessionToken), user.id, Date.now() + SESSION_SECONDS * 1000)
   ]);
-  return json({ user: publicUser(user), sessionToken }, status, { 'Set-Cookie': cookie(request, token) });
+  return json({ user: publicUser(user), sessionToken, ...(backup ? { backup } : {}) }, status, { 'Set-Cookie': cookie(request, token) });
 }
 async function throttle(db, key, limit) {
   const time = Date.now();
@@ -105,6 +106,8 @@ export async function handleApi(request, env) {
       const origin = request.headers.get('Origin');
       if (origin !== new URL(request.url).origin) fail(403, 'Origem da solicitação inválida.');
     }
+    if (pathname === '/api/backup-job/instructions' && request.method === 'GET') return json(backupJobInstructions());
+    if (pathname === '/api/backup-job' && request.method === 'POST') return await handleBackupJob(request, env);
     if (pathname === '/api/health' && request.method === 'GET') { await db.prepare('SELECT id FROM users LIMIT 1').first(); return json({ ok: true }); }
     if (pathname === '/api/auth/status' && request.method === 'GET') {
       const configured = !!await db.prepare('SELECT id FROM users LIMIT 1').first();
@@ -127,6 +130,7 @@ export async function handleApi(request, env) {
       const user = { id, username: c.username, name: c.name, role: 'admin', active: 1 };
       // A constant ID serializes concurrent setup attempts without a request-time schema change.
       user.id = 'initial-administrator';
+      await backupBeforeChange(env);
       try {
         await db.batch([
           db.prepare('INSERT INTO users (id, username, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(user.id, c.username, c.name, await passwordHash(c.password), 'admin', date),
@@ -134,7 +138,7 @@ export async function handleApi(request, env) {
           db.prepare('DELETE FROM initial_import WHERE id = 1')
         ]);
       } catch (error) { if (/UNIQUE|PRIMARY KEY/i.test(error.message)) fail(409, 'Administrador inicial já cadastrado.'); throw error; }
-      return startSession(request, db, user, 201);
+      return startSession(request, db, user, 201, await backupAfterChange(env));
     }
     if (pathname === '/api/auth/login' && request.method === 'POST') {
       const body = await bodyOf(request), username = String(body.username || '').trim().toLowerCase(), password = String(body.password || '');
@@ -146,10 +150,16 @@ export async function handleApi(request, env) {
       const calculated = await passwordHash(password, stored.split('$')[2]);
       if (!user || !user.active || !equal(calculated, stored)) fail(401, 'Usuário ou senha incorretos.');
       await db.prepare('DELETE FROM login_attempts WHERE key = ?').bind('login:' + username).run();
-      return startSession(request, db, user);
+      return startSession(request, db, user, 200, await backupAfterChange(env));
     }
     const user = await getSession(request, db);
     if (!user) fail(401, 'Entre na sua conta para continuar.');
+    if (pathname === '/api/backups' || pathname.startsWith('/api/backups/')) {
+      if (user.role !== 'admin') fail(403, 'Acesso permitido apenas a administradores.');
+      if (pathname === '/api/backups' && request.method === 'GET') return json(await listBackups(env));
+      if (pathname === '/api/backups' && request.method === 'POST') return json({ ok: true, copy: await createBackup(env, 'manual'), backup: { ok: true } }, 201);
+      if (pathname.startsWith('/api/backups/') && request.method === 'GET') return await downloadBackup(env, decodeURIComponent(pathname.slice('/api/backups/'.length)));
+    }
     if (pathname === '/api/auth/me' && request.method === 'GET') return json({ user: publicUser(user) });
     if (pathname === '/api/auth/logout' && request.method === 'POST') {
       const token = request.headers.get('Cookie')?.split(';').map(x => x.trim()).find(x => x.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
@@ -161,11 +171,12 @@ export async function handleApi(request, env) {
       await throttle(db, 'password:' + user.id, 10);
       if (!equal(await passwordHash(String(body.currentPassword || ''), user.password_hash.split('$')[2]), user.password_hash)) fail(400, 'Senha atual incorreta.');
       const c = credentials({ ...user, password: body.password });
+      await backupBeforeChange(env);
       await db.batch([
         db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await passwordHash(c.password), user.id),
         db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id)
       ]);
-      return startSession(request, db, user);
+      return startSession(request, db, user, 200, await backupAfterChange(env));
     }
     if (pathname === '/api/data') {
       const target = searchParams.get('userId') || user.id;
@@ -201,9 +212,10 @@ export async function handleApi(request, env) {
         const body = await bodyOf(request);
         if (!Number.isSafeInteger(body.revision) || body.revision < 0) fail(400, 'Versão dos dados inválida.');
         const data = normalizeData(body, user.name);
+        await backupBeforeChange(env);
         const result = await db.prepare('UPDATE user_data SET payload = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND revision = ?').bind(JSON.stringify(data), now(), user.id, body.revision).run();
         if (result.meta.changes !== 1) fail(409, 'A produção foi alterada em outra aba ou dispositivo. Recarregue a página antes de continuar.');
-        return json({ ok: true, revision: body.revision + 1 });
+        return json({ ok: true, revision: body.revision + 1, backup: await backupAfterChange(env) });
       }
     }
     if (pathname === '/api/users' || pathname.startsWith('/api/users/')) {
@@ -216,13 +228,14 @@ export async function handleApi(request, env) {
         const body = await bodyOf(request), c = credentials(body), role = body.role;
         if (!['admin', 'user'].includes(role)) fail(400, 'Perfil inválido.');
         const id = crypto.randomUUID(), date = now();
+        await backupBeforeChange(env);
         try {
           await db.batch([
             db.prepare('INSERT INTO users (id, username, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, c.username, c.name, await passwordHash(c.password), role, date),
             db.prepare('INSERT INTO user_data (user_id, payload, updated_at) VALUES (?, ?, ?)').bind(id, JSON.stringify(emptyData(c.name)), date)
           ]);
         } catch (error) { if (/UNIQUE/i.test(error.message)) fail(409, 'Esse login já está cadastrado.'); throw error; }
-        return json({ user: publicUser({ id, ...c, role, active: 1 }) }, 201);
+        return json({ user: publicUser({ id, ...c, role, active: 1 }), backup: await backupAfterChange(env) }, 201);
       }
       if (pathname.startsWith('/api/users/') && request.method === 'PATCH') {
         const id = decodeURIComponent(pathname.slice('/api/users/'.length)), body = await bodyOf(request);
@@ -233,11 +246,12 @@ export async function handleApi(request, env) {
         const role = body.role ?? target.role, active = body.active === undefined ? target.active : Number(body.active === true);
         if (!['admin', 'user'].includes(role)) fail(400, 'Perfil inválido.');
         const hash = body.password === undefined ? target.password_hash : await passwordHash(credentials({ ...target, password: body.password }).password);
+        await backupBeforeChange(env);
         await db.batch([
           db.prepare('UPDATE users SET role = ?, active = ?, password_hash = ? WHERE id = ?').bind(role, active, hash, id),
           db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id)
         ]);
-        return json({ ok: true });
+        return json({ ok: true, backup: await backupAfterChange(env) });
       }
     }
     if (pathname === '/api/backup-pdf') fail(410, 'Na nuvem, use Salvar PDF para baixar uma cópia. A produção é salva no banco de dados.');

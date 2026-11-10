@@ -260,6 +260,13 @@
 
     .tbl-wrap { overflow-x: auto; }
 
+    .models-table th:last-child,
+    .models-table td:last-child {
+      text-align: right;
+      width: 120px;
+      font-variant-numeric: tabular-nums;
+    }
+
     table {
       width: 100%;
       border-collapse: collapse;
@@ -450,12 +457,13 @@
       </div>
     </div>
 
-    <div class="charts-grid">
-      <div class="chart-card wide print-page-two">
-        <h2>Modelos mais frequentes</h2>
-        <div class="chart-wrap"><canvas id="chartModelos"></canvas></div>
-      </div>
-    </div>
+    <section class="table-card print-page-two" aria-labelledby="modelsHeading">
+      <h2 id="modelsHeading">Modelos mais frequentes</h2>
+      <table class="models-table" aria-labelledby="modelsHeading">
+        <thead><tr><th scope="col">Modelo</th><th scope="col">Quantidade</th></tr></thead>
+        <tbody id="modelsBody"></tbody>
+      </table>
+    </section>
 
     <!-- Table -->
     <div class="table-card">
@@ -1285,54 +1293,34 @@
       }
     });
 
-    // ── Chart 3: Modelos mais frequentes ──────────────────────────────
+    // Modelos mais frequentes: modelo e quantidade no período selecionado.
     const modelFreq = Object.create(null);
-    monthly.forEach(m => {
-      Object.entries(m.modelos || {}).forEach(([modelo, count]) => {
-        modelFreq[modelo] = (modelFreq[modelo] || 0) + Number(count || 0);
+    monthly.forEach(month => {
+      Object.entries(month.modelos || {}).forEach(([model, count]) => {
+        modelFreq[model] = (modelFreq[model] || 0) + Number(count || 0);
       });
     });
-    const topModels = Object.entries(modelFreq).sort((a,b)=>b[1]-a[1]).slice(0,8);
-
-    const barGray = '#9ca3af';
-
-    charts.modelos = new Chart(document.getElementById('chartModelos'), {
-      type: 'bar',
-      plugins: [{
-        id: 'modelCounts',
-        afterDatasetsDraw(chart) {
-          const { ctx } = chart;
-          ctx.save();
-          ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-          ctx.fillStyle = '#1f2937';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          chart.getDatasetMeta(0).data.forEach((bar, index) => {
-            ctx.fillText(String(chart.data.datasets[0].data[index]), bar.x + 8, bar.y);
-          });
-          ctx.restore();
-        }
-      }],
-      data: {
-        labels: topModels.map(m=>m[0]),
-        datasets: [{
-          label: 'O.S',
-          data: topModels.map(m=>m[1]),
-          backgroundColor: barGray,
-          borderRadius: 5
-        }]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true, maintainAspectRatio: false,
-        layout: { padding: { right: 48 } },
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { grid: { color: '#d8dee8' }, beginAtZero: true, ticks: { stepSize: 1 } },
-          y: { grid: { color: '#d8dee8' } }
-        }
-      }
-    });
+    const topModels = Object.entries(modelFreq).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const modelsBody = document.getElementById('modelsBody');
+    modelsBody.replaceChildren();
+    if (!topModels.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 2;
+      cell.textContent = 'Sem modelos no período selecionado.';
+      row.append(cell);
+      modelsBody.append(row);
+    } else {
+      topModels.forEach(([model, count]) => {
+        const row = document.createElement('tr');
+        const nameCell = document.createElement('td');
+        const countCell = document.createElement('td');
+        nameCell.textContent = model;
+        countCell.textContent = count;
+        row.append(nameCell, countCell);
+        modelsBody.append(row);
+      });
+    }
 
     // ── Summary table ──────────────────────────────────────────────────
     const tbody = document.getElementById('summaryBody');

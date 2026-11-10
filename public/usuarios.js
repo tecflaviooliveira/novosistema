@@ -1,6 +1,29 @@
 import { App } from '/app.js';
 import { getProductionRanking } from '/production-ranking.js';
 const message = document.getElementById('usersMessage');
+const adminTabs = [...document.querySelectorAll('[data-admin-tab]')];
+function selectAdminTab(key, updateHash = false) {
+ const selected = adminTabs.find(tab => tab.dataset.adminTab === key) || adminTabs[0];
+ for (const tab of adminTabs) {
+  const active = tab === selected;
+  tab.setAttribute('aria-selected', String(active));
+  tab.tabIndex = active ? 0 : -1;
+  document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+ }
+ if (updateHash) history.replaceState(null, '', '#' + selected.dataset.adminTab);
+}
+for (const [index, tab] of adminTabs.entries()) {
+ tab.onclick = () => selectAdminTab(tab.dataset.adminTab, true);
+ tab.onkeydown = event => {
+  const nextIndex = event.key === 'ArrowRight' ? (index + 1) % adminTabs.length : event.key === 'ArrowLeft' ? (index + adminTabs.length - 1) % adminTabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? adminTabs.length - 1 : null;
+  if (nextIndex === null) return;
+  event.preventDefault();
+  selectAdminTab(adminTabs[nextIndex].dataset.adminTab, true);
+  adminTabs[nextIndex].focus();
+ };
+}
+selectAdminTab(location.hash.slice(1));
+window.addEventListener('hashchange', () => selectAdminTab(location.hash.slice(1)));
 const action = async (user, change) => { try { await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify(change) }); await load(); message.className = 'message success'; message.textContent = 'Usuário atualizado.'; } catch(e) { message.className = 'message error'; message.textContent = e.message; } };
 function resetPassword(user) {
  const dialog = document.createElement('dialog');
@@ -57,6 +80,6 @@ document.getElementById('createUser').onsubmit = async e => {
 document.getElementById('refreshProductionRanking').onclick = async event => {
  const button = event.currentTarget; button.disabled = true;
  try { await load(); message.textContent = ''; }
- catch(error) { message.className = 'message error'; message.textContent = error.message; }
+ catch(error) { App.status(error.message, true); }
  finally { button.disabled = false; }
 };

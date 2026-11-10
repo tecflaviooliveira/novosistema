@@ -33,9 +33,15 @@ export const App = {
   },
   async ready() {
     this.user = (await this.api('/api/auth/me')).user;
+    if (this.user.role === 'admin' && location.pathname === '/controle-producao.html') {
+      location.replace('/painel.html');
+      throw new Error('O cadastro de O.S é exclusivo dos usuários de produção.');
+    }
+    document.querySelectorAll('[data-production-only]').forEach(el => { el.hidden = this.user.role !== 'user'; });
+    document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = this.user.role !== 'admin'; });
     const bar = document.createElement('nav'); bar.className = 'account-bar'; bar.setAttribute('aria-label', 'Conta e navegação');
     const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Usuário'}`; bar.append(name);
-    for (const [label, href] of [['Início', '/painel.html'], ['Minha produção', '/controle-producao.html'], ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html']] : [])]) {
+    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html']] : [])]) {
       const a = document.createElement('a'); a.textContent = label; a.href = href; bar.append(a);
     }
     const password = document.createElement('button'); password.textContent = 'Trocar senha'; password.type = 'button'; password.onclick = () => this.changePassword(); bar.append(password);
@@ -43,14 +49,14 @@ export const App = {
       if (this.pendingSave && !await this.pendingSave()) return;
       try { await this.api('/api/auth/logout', { method: 'POST', body: '{}' }); this.clearSession(); for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.endsWith(':' + this.user.id)) localStorage.removeItem(k); } location.replace('/login.html'); } catch (e) { this.status(e.message, true); }
     }; bar.append(logout); document.body.prepend(bar);
-    this.status('Conectado à nuvem. Produção vinculada à sua conta.');
+    this.status(this.user.role === 'admin' ? 'Conectado à nuvem. Administração e consulta da produção da equipe.' : 'Conectado à nuvem. Produção vinculada à sua conta.');
     window.addEventListener('beforeunload', e => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
     window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
     if (location.pathname.includes('relatorio-producao')) await this.reportScope();
     return this.user;
   },
   dataUrl() {
-    const target = new URLSearchParams(location.search).get('userId');
+    const target = new URLSearchParams(location.search).get('userId') || (this.user?.role === 'admin' ? 'all' : '');
     return '/api/data' + (target ? '?userId=' + encodeURIComponent(target) : '');
   },
   async loadData() {
@@ -64,7 +70,7 @@ export const App = {
     const select = document.createElement('select'); select.id = 'productionOwner';
     const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Todos os usuários'; select.append(all);
     for (const u of users) { const opt = document.createElement('option'); opt.value = u.id; opt.textContent = u.name + (u.active ? '' : ' (inativo)'); select.append(opt); }
-    select.value = new URLSearchParams(location.search).get('userId') || this.user.id;
+    select.value = new URLSearchParams(location.search).get('userId') || 'all';
     select.onchange = () => { location.href = '/relatorio-producao.html?userId=' + encodeURIComponent(select.value); };
     box.append(label, select); document.getElementById('cloudStatus').after(box);
     this.status('Consulta: ' + select.selectedOptions[0]?.textContent);

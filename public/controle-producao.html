@@ -899,7 +899,7 @@
 </head>
 <body>
   <main>
-    <div class="app">
+    <div class="app" hidden>
       <section class="panel" aria-label="Cadastro">
         <h1>Controle de Produção</h1>
         <nav class="nav-links" aria-label="Navegação">
@@ -1093,6 +1093,7 @@
   <script type="module">
     import { App } from "/app.js";
     await App.ready();
+    document.querySelector('.app').hidden = false;
     const MAX_ROWS = 30;
     const PRODUCTION_TIERS = [
       { quantity: 0, value: 0 },

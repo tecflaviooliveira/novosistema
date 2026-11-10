@@ -48,7 +48,10 @@ test('tenant separation, administrator views and protection against stale saves'
  assert.equal((await f.request('/api/data?userId='+id,undefined,admin.cookie)).data.records.length,1);
  assert.equal((await f.request('/api/data',undefined,admin.cookie)).data.records.length,0);
  assert.equal((await f.request('/api/data?userId='+id,payload,admin.cookie)).status,403);
- assert.equal((await f.request('/api/data',payload,admin.cookie)).status,200);
+ assert.equal((await f.request('/api/data',payload,admin.cookie)).status,403);
+ const thirdCreated=await f.request('/api/users',{name:'Técnico 3',username:'tecnico3',password,role:'user'},admin.cookie);assert.equal(thirdCreated.status,201);
+ const third=await f.request('/api/auth/login',{username:'tecnico3',password});
+ assert.equal((await f.request('/api/data',payload,third.cookie)).status,200);
  const all=await f.request('/api/data?userId=all',undefined,admin.cookie); assert.equal(all.data.archivedRecords.length,2); assert.notEqual(all.data.archivedRecords[0].os,all.data.archivedRecords[1].os); assert.equal(all.data.monthlyReports[0].modelos.L3250,2);
  const overview=await f.request('/api/users',undefined,admin.cookie);assert.equal(overview.data.users.reduce((s,u)=>s+u.total,0),2);
  // A deletion explicitly removes a record from history too.
@@ -165,4 +168,30 @@ test('existing passwords longer than eight characters still log in and can be ch
  assert.equal((await f.request('/api/auth/login',{username:'flavio',password:'12345678'})).status,200);
  assert.equal((await f.request('/api/auth/login',{username:'flavio',password:legacyPassword})).status,401);
  f.env.DB.close();
+});
+test('an administrator cannot record production and retains read access to existing records', async () => {
+ const f=fixture(),admin=await f.setup();
+ const created=await f.request('/api/users',{name:'Técnico',username:'tecnico',password,role:'user'},admin.cookie);
+ const user=await f.request('/api/auth/login',{username:'tecnico',password});
+ const payload={records:[{os:'TEST-1',modelo:'L3250',data:'2026-11-10',status:'remoto'}],archivedRecords:[],revision:0};
+ assert.equal((await f.request('/api/data',payload,user.cookie)).status,200);
+ assert.equal((await f.request('/api/users/'+created.data.user.id,{role:'admin'},admin.cookie,'PATCH')).status,200);
+ const promoted=await f.request('/api/auth/login',{username:'tecnico',password});
+ assert.equal((await f.request('/api/data',undefined,promoted.cookie)).data.archivedRecords.length,1);
+ assert.equal((await f.request('/api/data',{records:[],archivedRecords:[],revision:1},promoted.cookie)).status,403);
+ assert.equal((await f.request('/api/data',undefined,promoted.cookie)).data.archivedRecords.length,1);
+ assert.equal((await f.request('/api/data?userId=all',undefined,promoted.cookie)).data.archivedRecords.length,1);
+ f.env.DB.close();
+});
+test('administrator production pages redirect before the form loads and reports default to the team', async () => {
+ const original={api:App.api,user:App.user,location:globalThis.location};let redirect='';
+ globalThis.location={pathname:'/controle-producao.html',search:'',replace:url=>{redirect=url;}};
+ App.api=async()=>({user:{id:'administrator',name:'Admin',role:'admin'}});
+ try {
+  await assert.rejects(()=>App.ready(),/exclusivo/);
+  assert.equal(redirect,'/painel.html');
+  assert.equal(App.dataUrl(),'/api/data?userId=all');
+  globalThis.location.search='?userId=selected-user';assert.equal(App.dataUrl(),'/api/data?userId=selected-user');
+  App.user={id:'technician',role:'user'};globalThis.location.search='';assert.equal(App.dataUrl(),'/api/data');
+ } finally {App.api=original.api;App.user=original.user;if(original.location===undefined)delete globalThis.location;else globalThis.location=original.location;}
 });

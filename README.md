@@ -6,7 +6,7 @@ Versão com contas próprias e banco de dados persistente Cloudflare D1. Os arqu
 
 O responsável recebe um link exclusivo de configuração. Nesse link, escolhe nome, login e senha (até 8 caracteres) para o primeiro administrador. O link só funciona enquanto não existir nenhum usuário. A produção anterior, transferida pelo procedimento de importação autenticado, fica nessa primeira conta.
 
-Depois, use **Usuários** para cadastrar técnicos ou outros administradores. Usuários comuns só acessam a própria produção. Administradores podem consultar a produção de qualquer conta e o relatório consolidado de todos, mas só alteram suas próprias O.S. É possível redefinir senhas, mudar perfis e desativar acessos sem apagar a produção.
+Depois, use **Usuários** para cadastrar técnicos ou outros administradores. Usuários comuns só acessam a própria produção. Administradores podem consultar a produção de qualquer conta e o relatório consolidado de todos, e não possuem a função de cadastrar ou editar O.S. O cadastro e a edição ficam disponíveis apenas às contas comuns. Produções anteriormente vinculadas a administradores continuam preservadas para consulta nos relatórios. É possível redefinir senhas, mudar perfis e desativar acessos sem apagar a produção.
 
 Novas senhas, inclusive redefinições e trocas, aceitam de 1 a 8 caracteres. Senhas anteriores mais longas continuam válidas no login e como senha atual até serem trocadas pelo responsável.
 

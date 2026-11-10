@@ -376,7 +376,7 @@
   <div class="controls">
     <nav class="nav-links" aria-label="Navegação">
       <a href="/painel.html">Início</a>
-      <a href="controle-producao.html">Cadastro</a>
+      <a href="controle-producao.html" data-production-only hidden>Cadastro</a>
     </nav>
     <select id="yearFilter"><option value="all">Todos os anos</option></select>
     <select id="monthFilter"><option value="all">Todos os meses</option></select>
@@ -396,7 +396,8 @@
   <!-- Empty state -->
   <div id="emptyState">
     <h2>Nenhum dado encontrado</h2>
-    <p>Cadastre sua primeira O.S em <a href="/controle-producao.html">Minha produção</a>. Seus registros serão salvos na sua conta.</p>
+    <p data-production-only hidden>Cadastre sua primeira O.S em <a href="/controle-producao.html">Minha produção</a>. Seus registros serão salvos na sua conta.</p>
+    <p data-admin-only hidden>Ainda não há produção registrada para a consulta selecionada.</p>
   </div>
 
   <!-- App content -->

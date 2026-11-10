@@ -196,6 +196,7 @@ export async function handleApi(request, env) {
         return json({ ...(row ? JSON.parse(row.payload) : emptyData(owner.name)), revision: row?.revision || 0, owner: { id: target, name: owner.name } });
       }
       if (request.method === 'POST') {
+        if (user.role === 'admin') fail(403, 'Administradores podem consultar a produção. O cadastro e a edição de O.S são exclusivos dos usuários de produção.');
         if (target !== user.id) fail(403, 'A produção de outros usuários está disponível apenas para consulta.');
         const body = await bodyOf(request);
         if (!Number.isSafeInteger(body.revision) || body.revision < 0) fail(400, 'Versão dos dados inválida.');

@@ -144,46 +144,24 @@
       width: 100%;
     }
 
-    /* KPI row */
-    .kpi-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 14px;
-      margin-bottom: 28px;
-    }
-
-    .kpi {
+    /* Resumo em lista */
+    .summary-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 18px 20px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+      break-inside: avoid;
     }
-
-    .kpi-label {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: .8px;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .kpi-value {
-      font-size: 32px;
-      font-weight: 700;
-      line-height: 1;
-    }
-
-    .kpi-value.orcamento { color: var(--orcamento); }
-    .kpi-value.aprovada  { color: var(--aprovada); }
-    .kpi-value.garantia  { color: var(--garantia); }
-    .kpi-value.remoto    { color: var(--remoto); }
-    .kpi-value.total     { color: var(--text); }
-
-    .kpi-sub {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 5px;
-    }
+    .summary-card h2 { font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 10px; }
+    .summary-list { margin: 0; }
+    .summary-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .summary-item:last-child { border-bottom: 0; padding-bottom: 0; }
+    .summary-item dt { font-size: 14px; font-weight: 600; line-height: 1.4; }
+    .summary-item dd { margin: 0; min-width: 0; text-align: right; }
+    .summary-value { display: block; font-size: 18px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .summary-detail { display: block; margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+    .summary-value.money { color: #155348; }
 
     @media (max-width: 800px) {
       body { padding: 0; }
@@ -311,14 +289,6 @@
         padding: 8mm 16mm 16mm;
       }
 
-      #kpiValorTotal {
-        display: block;
-        max-width: 100%;
-        overflow: hidden;
-        white-space: nowrap;
-        font-size: 24px;
-        letter-spacing: -0.6px;
-      }
     }
   </style>
 </head>
@@ -360,44 +330,18 @@
   <!-- App content -->
   <div id="appContent">
 
-    <!-- KPIs -->
-    <div class="kpi-row">
-      <div class="kpi">
-        <div class="kpi-label">Total de O.S</div>
-        <div class="kpi-value total" id="kpiTotal">—</div>
-        <div class="kpi-sub" id="kpiPeriodo">—</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Valor Total</div>
-        <div class="kpi-value total" id="kpiValorTotal" style="color:#155348">—</div>
-        <div class="kpi-sub" id="kpiValorSub">Taxas + Aprovadas</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Isentos de Taxa</div>
-        <div class="kpi-value orcamento" id="kpiIsentos">—</div>
-        <div class="kpi-sub" id="kpiIsentosSub">—</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Orçamento</div>
-        <div class="kpi-value orcamento" id="kpiOrcamento">—</div>
-        <div class="kpi-sub" id="kpiOrcPct">—</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Aprovada</div>
-        <div class="kpi-value aprovada" id="kpiAprovada">—</div>
-        <div class="kpi-sub" id="kpiAprPct">—</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Garantia</div>
-        <div class="kpi-value garantia" id="kpiGarantia">—</div>
-        <div class="kpi-sub" id="kpiGarPct">—</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Acesso Remoto</div>
-        <div class="kpi-value remoto" id="kpiRemoto">—</div>
-        <div class="kpi-sub" id="kpiRemPct">—</div>
-      </div>
-    </div>
+    <section class="summary-card" aria-labelledby="summaryHeading">
+      <h2 id="summaryHeading">Resumo da produção</h2>
+      <dl class="summary-list">
+        <div class="summary-item"><dt>Total de O.S</dt><dd><strong class="summary-value" id="kpiTotal">—</strong><span class="summary-detail" id="kpiPeriodo">—</span></dd></div>
+        <div class="summary-item"><dt>Valor total</dt><dd><strong class="summary-value money" id="kpiValorTotal">—</strong><span class="summary-detail" id="kpiValorSub">—</span></dd></div>
+        <div class="summary-item"><dt>Isentos de taxa</dt><dd><strong class="summary-value" id="kpiIsentos">—</strong><span class="summary-detail" id="kpiIsentosSub">—</span></dd></div>
+        <div class="summary-item"><dt>Orçamento</dt><dd><strong class="summary-value" id="kpiOrcamento">—</strong><span class="summary-detail" id="kpiOrcPct">—</span></dd></div>
+        <div class="summary-item"><dt>Aprovada</dt><dd><strong class="summary-value" id="kpiAprovada">—</strong><span class="summary-detail" id="kpiAprPct">—</span></dd></div>
+        <div class="summary-item"><dt>Garantia</dt><dd><strong class="summary-value" id="kpiGarantia">—</strong><span class="summary-detail" id="kpiGarPct">—</span></dd></div>
+        <div class="summary-item"><dt>Acesso remoto</dt><dd><strong class="summary-value" id="kpiRemoto">—</strong><span class="summary-detail" id="kpiRemPct">—</span></dd></div>
+      </dl>
+    </section>
 
     <section class="table-card" aria-labelledby="modelsHeading">
       <h2 id="modelsHeading">Modelos mais frequentes</h2>

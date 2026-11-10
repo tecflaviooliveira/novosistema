@@ -30,7 +30,7 @@ function renderProductionRanking(users) {
 async function load() {
  const { users } = await App.api('/api/users');
  renderProductionRanking(users);
- document.getElementById('userCount').textContent = users.length;
+ document.getElementById('userCount').textContent = users.filter(user => user.role === 'user').length;
  document.getElementById('totalCount').textContent = users.reduce((s, u) => s + u.total, 0);
  const body = document.getElementById('usersBody'); body.replaceChildren();
  for (const u of users) {

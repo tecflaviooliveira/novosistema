@@ -13,8 +13,8 @@ try {
   document.getElementById('title').textContent = 'Criar o primeiro administrador';
   document.getElementById('description').textContent = 'Esta conta poderá gerenciar usuários e consultar toda a produção. A produção anterior será preservada nesta conta.';
   for (const id of ['nameField', 'confirmField']) { document.getElementById(id).hidden = false; document.getElementById(id).querySelector('input').required = true; }
-  form.elements.password.minLength = 12; form.elements.password.autocomplete = 'new-password';
-  document.getElementById('help').textContent = 'Escolha uma senha de pelo menos 12 caracteres.'; submit.textContent = 'Criar administrador';
+  form.elements.password.maxLength = 8; form.elements.confirmPassword.maxLength = 8; form.elements.password.autocomplete = 'new-password';
+  document.getElementById('help').textContent = 'Escolha uma senha de até 8 caracteres.'; submit.textContent = 'Criar administrador';
   if (!token) { submit.disabled = true; message.textContent = 'Use o link de configuração fornecido ao responsável pelo sistema.'; }
  }
 } catch(e) { message.textContent = 'Não foi possível conectar ao servidor. Atualize a página para tentar novamente.'; submit.disabled = true; }

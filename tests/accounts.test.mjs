@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { pbkdf2Sync } from 'node:crypto';
 import { handleApi } from '../worker/api.mjs';
 import { localDatabase } from '../scripts/sqlite.mjs';
 import { createHandler } from '../worker/router.mjs';
 import { App } from '../public/app.js';
-const password = 'teste-com-senha-forte-2026';
+const password = 'teste123';
 function fixture() {
   const env = { DB: localDatabase(), BOOTSTRAP_TOKEN: crypto.randomUUID() };
   const tabSessions = new Map();
@@ -64,7 +65,7 @@ test('admin roles, resets, deactivation and logout invalidate access', async () 
  assert.equal((await f.request('/api/users/'+id,{role:'user'},admin.cookie,'PATCH')).status,200);
  assert.equal((await f.request('/api/auth/me',undefined,second.cookie)).status,401);
  second=await f.request('/api/auth/login',{username:'admin2',password});assert.equal((await f.request('/api/users',undefined,second.cookie)).status,403);
- const next='nova-senha-longa-2026';
+ const next='nova2026';
  assert.equal((await f.request('/api/auth/password',{currentPassword:password,password:next},second.cookie)).status,200);
  assert.equal((await f.request('/api/auth/me',undefined,second.cookie)).status,401);
  assert.equal((await f.request('/api/auth/login',{username:'admin2',password})).status,401);
@@ -136,4 +137,32 @@ test('tab storage is required on the client and a new login restores access', as
   assert.equal((await App.api('/api/data')).owner.name,'Flávio');
   App.clearSession();assert.equal(storage.size,0);
  } finally {for(const[key,value]of Object.entries(originals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}f.env.DB.close();}
+});
+test('new passwords accept up to eight characters across setup, creation, change and reset', async () => {
+ const f=fixture();
+ for(const invalid of ['','123456789'])assert.equal((await f.request('/api/auth/setup',{token:f.env.BOOTSTRAP_TOKEN,name:'Flávio',username:'flavio',password:invalid})).status,400);
+ const admin=await f.setup();
+ for(const invalid of ['','123456789'])assert.equal((await f.request('/api/users',{name:'Técnico',username:'tecnico',password:invalid,role:'user'},admin.cookie)).status,400);
+ const created=await f.request('/api/users',{name:'Técnico',username:'tecnico',password:'12345678',role:'user'},admin.cookie);assert.equal(created.status,201);
+ let user=await f.request('/api/auth/login',{username:'tecnico',password:'12345678'});assert.equal(user.status,200);
+ assert.equal((await f.request('/api/auth/password',{currentPassword:'12345678',password:'123456789'},user.cookie)).status,400);
+ assert.equal((await f.request('/api/auth/login',{username:'tecnico',password:'12345678'})).status,200);
+ const changed=await f.request('/api/auth/password',{currentPassword:'12345678',password:'1'},user.cookie);assert.equal(changed.status,200);
+ assert.equal((await f.request('/api/auth/login',{username:'tecnico',password:'1'})).status,200);
+ const id=created.data.user.id;
+ for(const invalid of ['','123456789'])assert.equal((await f.request('/api/users/'+id,{password:invalid},admin.cookie,'PATCH')).status,400);
+ assert.equal((await f.request('/api/users/'+id,{password:'87654321'},admin.cookie,'PATCH')).status,200);
+ assert.equal((await f.request('/api/auth/login',{username:'tecnico',password:'87654321'})).status,200);
+ f.env.DB.close();
+});
+test('existing passwords longer than eight characters still log in and can be changed', async () => {
+ const f=fixture(),admin=await f.setup();
+ const legacyPassword='senha-anterior-mais-longa',salt='legacy-test-salt';
+ const hash='pbkdf2-sha256$100000$'+salt+'$'+pbkdf2Sync(legacyPassword,salt,100000,32,'sha256').toString('hex');
+ await f.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(hash,admin.data.user.id).run();
+ const login=await f.request('/api/auth/login',{username:'flavio',password:legacyPassword});assert.equal(login.status,200);
+ const changed=await f.request('/api/auth/password',{currentPassword:legacyPassword,password:'12345678'},login.cookie);assert.equal(changed.status,200);
+ assert.equal((await f.request('/api/auth/login',{username:'flavio',password:'12345678'})).status,200);
+ assert.equal((await f.request('/api/auth/login',{username:'flavio',password:legacyPassword})).status,401);
+ f.env.DB.close();
 });

@@ -25,7 +25,7 @@ function credentials(body) {
   const password = String(body.password || '');
   if (!/^[a-z0-9._@-]{3,80}$/.test(username)) fail(400, 'Login deve ter de 3 a 80 caracteres: letras, números, ponto, @, hífen ou sublinhado.');
   if (!name || name.length > 100) fail(400, 'Informe um nome de até 100 caracteres.');
-  if (password.length < 12 || password.length > 200) fail(400, 'A senha deve ter de 12 a 200 caracteres.');
+  if (password.length < 1 || password.length > 8) fail(400, 'Informe uma senha de até 8 caracteres.');
   return { username, name, password };
 }
 async function bodyOf(request) {

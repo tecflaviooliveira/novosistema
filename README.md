@@ -4,9 +4,11 @@ Versão com contas próprias e banco de dados persistente Cloudflare D1. Os arqu
 
 ## Primeiro acesso
 
-O responsável recebe um link exclusivo de configuração. Nesse link, escolhe nome, login e senha (mínimo de 12 caracteres) para o primeiro administrador. O link só funciona enquanto não existir nenhum usuário. A produção anterior, transferida pelo procedimento de importação autenticado, fica nessa primeira conta.
+O responsável recebe um link exclusivo de configuração. Nesse link, escolhe nome, login e senha (até 8 caracteres) para o primeiro administrador. O link só funciona enquanto não existir nenhum usuário. A produção anterior, transferida pelo procedimento de importação autenticado, fica nessa primeira conta.
 
 Depois, use **Usuários** para cadastrar técnicos ou outros administradores. Usuários comuns só acessam a própria produção. Administradores podem consultar a produção de qualquer conta e o relatório consolidado de todos, mas só alteram suas próprias O.S. É possível redefinir senhas, mudar perfis e desativar acessos sem apagar a produção.
+
+Novas senhas, inclusive redefinições e trocas, aceitam de 1 a 8 caracteres. Senhas anteriores mais longas continuam válidas no login e como senha atual até serem trocadas pelo responsável.
 
 As senhas são armazenadas com PBKDF2, salt aleatório e comparação sem interrupção antecipada. Abrir o endereço principal sempre leva ao login. A sessão requer um cookie HttpOnly e uma chave guardada somente na sessão da aba, enviada no cabeçalho `X-Production-Session`; o cookie sozinho não permite recuperar acesso. O cookie não é persistente e a sessão tem duração máxima de 12 horas no servidor, com Secure em HTTPS e SameSite=Strict. A navegação interna usa `/painel.html` e mantém a autenticação. Visitar a tela de login apaga a chave da aba e sempre exige as credenciais novamente. Alterar senha, perfil ou situação encerra as sessões afetadas. As APIs verificam autenticação, perfil, propriedade dos registros e origem das gravações.
 

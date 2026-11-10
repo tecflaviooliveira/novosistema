@@ -1,0 +1,74 @@
+export const App = {
+  user: null,
+  revision: 0,
+  conflicted: false,
+  dirty: false,
+  editGeneration: 0,
+  async api(url, options = {}) {
+    const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
+    const data = await response.json();
+    if (!response.ok) {
+      if (response.status === 401 && !location.pathname.includes('login')) location.replace('/login.html');
+      if (response.status === 409 && url.startsWith('/api/data')) this.conflicted = true;
+      throw Object.assign(new Error(data.error || 'Não foi possível concluir.'), { status: response.status });
+    }
+    return data;
+  },
+  scope(key) { return `${key}:${this.user.id}`; },
+  storeDraft(data) {
+    this.dirty = true;
+    this.editGeneration++;
+    try { localStorage.setItem(this.scope('producao-draft'), JSON.stringify({ ...data, revision: this.revision })); } catch {}
+    this.status('Alterações pendentes de envio à nuvem.');
+  },
+  status(message, error = false) {
+    let el = document.getElementById('cloudStatus');
+    if (!el) { el = document.createElement('div'); el.id = 'cloudStatus'; el.className = 'cloud-status'; el.setAttribute('role', 'status'); document.querySelector('.account-bar')?.after(el); }
+    el.textContent = message; el.dataset.state = error ? 'error' : 'ok';
+  },
+  async ready() {
+    this.user = (await this.api('/api/auth/me')).user;
+    const bar = document.createElement('nav'); bar.className = 'account-bar'; bar.setAttribute('aria-label', 'Conta e navegação');
+    const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Usuário'}`; bar.append(name);
+    for (const [label, href] of [['Início', '/'], ['Minha produção', '/controle-producao.html'], ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html']] : [])]) {
+      const a = document.createElement('a'); a.textContent = label; a.href = href; bar.append(a);
+    }
+    const password = document.createElement('button'); password.textContent = 'Trocar senha'; password.type = 'button'; password.onclick = () => this.changePassword(); bar.append(password);
+    const logout = document.createElement('button'); logout.textContent = 'Sair'; logout.type = 'button'; logout.onclick = async () => {
+      if (this.pendingSave && !await this.pendingSave()) return;
+      try { await this.api('/api/auth/logout', { method: 'POST', body: '{}' }); for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.endsWith(':' + this.user.id)) localStorage.removeItem(k); } location.replace('/login.html'); } catch (e) { this.status(e.message, true); }
+    }; bar.append(logout); document.body.prepend(bar);
+    this.status('Conectado à nuvem. Produção vinculada à sua conta.');
+    window.addEventListener('beforeunload', e => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    if (location.pathname.includes('relatorio-producao')) await this.reportScope();
+    return this.user;
+  },
+  dataUrl() {
+    const target = new URLSearchParams(location.search).get('userId');
+    return '/api/data' + (target ? '?userId=' + encodeURIComponent(target) : '');
+  },
+  async loadData() {
+    const data = await this.api(this.dataUrl()); this.revision = data.revision; return data;
+  },
+  async reportScope() {
+    if (this.user.role !== 'admin') return;
+    const { users } = await this.api('/api/users');
+    const box = document.createElement('div'); box.className = 'scope-control';
+    const label = document.createElement('label'); label.textContent = 'Produção de'; label.htmlFor = 'productionOwner';
+    const select = document.createElement('select'); select.id = 'productionOwner';
+    const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Todos os usuários'; select.append(all);
+    for (const u of users) { const opt = document.createElement('option'); opt.value = u.id; opt.textContent = u.name + (u.active ? '' : ' (inativo)'); select.append(opt); }
+    select.value = new URLSearchParams(location.search).get('userId') || this.user.id;
+    select.onchange = () => { location.href = '/relatorio-producao.html?userId=' + encodeURIComponent(select.value); };
+    box.append(label, select); document.getElementById('cloudStatus').after(box);
+    this.status('Consulta: ' + select.selectedOptions[0]?.textContent);
+  },
+  changePassword() {
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = '<form><h2>Trocar minha senha</h2><label class="field">Senha atual<input name="currentPassword" type="password" autocomplete="current-password" maxlength="200" required></label><label class="field">Nova senha<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required></label><p class="muted">Use pelo menos 12 caracteres.</p><div class="message error" role="status"></div><div class="dialog-actions"><button type="button" class="secondary">Cancelar</button><button type="submit">Salvar senha</button></div></form>';
+    dialog.querySelector('[type=button]').onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    dialog.querySelector('form').onsubmit = async e => { e.preventDefault(); const submit = dialog.querySelector('[type=submit]'); submit.disabled = true; try { await this.api('/api/auth/password', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); dialog.close(); this.status('Senha atualizada. As outras sessões foram encerradas.'); } catch (error) { dialog.querySelector('.message').textContent = error.message; } finally { submit.disabled = false; } };
+    document.body.append(dialog); dialog.showModal();
+  }
+};

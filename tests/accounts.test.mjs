@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleApi } from '../worker/api.mjs';
+import { localDatabase } from '../scripts/sqlite.mjs';
+const password = 'teste-com-senha-forte-2026';
+function fixture() {
+  const env = { DB: localDatabase(), BOOTSTRAP_TOKEN: crypto.randomUUID() };
+  const request = async (path, body, cookie = '', method = body === undefined ? 'GET' : 'POST', origin = 'https://production.test') => {
+    const res = await handleApi(new Request('https://production.test' + path, { method, headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie, 'CF-Connecting-IP': '127.0.0.1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), env);
+    return { status: res.status, data: await res.json(), cookie: res.headers.get('Set-Cookie')?.split(';')[0], rawCookie: res.headers.get('Set-Cookie') };
+  };
+  const setup = async () => { const result = await request('/api/auth/setup', { token: env.BOOTSTRAP_TOKEN, name: 'Flávio', username: 'flavio', password }); assert.equal(result.status, 201); return result; };
+  return { env, request, setup };
+}
+test('setup requires secret, imports legacy data once, hashes passwords and secures session', async () => {
+ const f = fixture();
+ assert.equal((await f.request('/api/auth/setup', {token: 'invalid'})).status, 403);
+ const record = { os: '1', modelo: 'L3250', status: 'aprovada', data: '2026-11-10', valor: 100 };
+ assert.equal((await f.request('/api/auth/setup/import', { token: f.env.BOOTSTRAP_TOKEN, data: {records:[record],archivedRecords:[],tecnico:'Flávio'} })).data.imported, 1);
+ const admin = await f.setup();
+ assert.match(admin.rawCookie, /HttpOnly/); assert.match(admin.rawCookie, /Secure/); assert.match(admin.rawCookie, /SameSite=Strict/);
+ const row = await f.env.DB.prepare('SELECT password_hash FROM users').first(); assert.ok(!row.password_hash.includes(password)); assert.match(row.password_hash, /^pbkdf2/);
+ const data = await f.request('/api/data', undefined, admin.cookie); assert.equal(data.data.archivedRecords.length, 1); assert.equal(data.data.records[0].modelo, 'L3250');
+ assert.equal((await f.request('/api/auth/setup', {token:f.env.BOOTSTRAP_TOKEN,name:'Outro',username:'outro',password})).status,409);
+ assert.equal((await f.request('/api/auth/setup/import', {token:f.env.BOOTSTRAP_TOKEN,data:{records:[],archivedRecords:[]}})).status,409);
+ f.env.DB.close();
+});
+test('tenant separation, administrator views and protection against stale saves', async () => {
+ const f=fixture(), admin=await f.setup();
+ assert.equal((await f.request('/api/data')).status,401);
+ const create=await f.request('/api/users',{name:'Técnico 2',username:'tecnico2',password,role:'user'},admin.cookie); assert.equal(create.status,201);
+ const second=await f.request('/api/auth/login',{username:'tecnico2',password}); assert.equal(second.status,200);
+ const id=create.data.user.id;
+ assert.equal((await f.request('/api/users',undefined,second.cookie)).status,403);
+ assert.equal((await f.request('/api/users',{name:'Intruso',username:'intruso',password,role:'admin'},second.cookie)).status,403);
+ assert.equal((await f.request('/api/data?userId='+admin.data.user.id,undefined,second.cookie)).status,403);
+ assert.equal((await f.request('/api/data?userId=all',undefined,second.cookie)).status,403);
+ const item={os:'SAME-OS',modelo:'L3250',data:'2026-11-10',status:'aprovada',valor:150};
+ const payload={records:[item],archivedRecords:[],revision:0};
+ assert.equal((await f.request('/api/data',payload,second.cookie)).status,200);
+ assert.equal((await f.request('/api/data',payload,second.cookie)).status,409);
+ assert.equal((await f.request('/api/data?userId='+id,undefined,admin.cookie)).data.records.length,1);
+ assert.equal((await f.request('/api/data',undefined,admin.cookie)).data.records.length,0);
+ assert.equal((await f.request('/api/data?userId='+id,payload,admin.cookie)).status,403);
+ assert.equal((await f.request('/api/data',payload,admin.cookie)).status,200);
+ const all=await f.request('/api/data?userId=all',undefined,admin.cookie); assert.equal(all.data.archivedRecords.length,2); assert.notEqual(all.data.archivedRecords[0].os,all.data.archivedRecords[1].os); assert.equal(all.data.monthlyReports[0].modelos.L3250,2);
+ const overview=await f.request('/api/users',undefined,admin.cookie);assert.equal(overview.data.users.reduce((s,u)=>s+u.total,0),2);
+ // A deletion explicitly removes a record from history too.
+ assert.equal((await f.request('/api/data',{records:[],archivedRecords:[],revision:1},second.cookie)).status,200);
+ assert.equal((await f.request('/api/data?userId='+id,undefined,admin.cookie)).data.archivedRecords.length,0);
+ assert.equal((await f.request('/api/data',payload,admin.cookie,'POST','https://attacker.test')).status,403);
+ f.env.DB.close();
+});
+test('admin roles, resets, deactivation and logout invalidate access', async () => {
+ const f=fixture(),admin=await f.setup();
+ const created=await f.request('/api/users',{name:'Admin 2',username:'admin2',password,role:'admin'},admin.cookie); const id=created.data.user.id;
+ let second=await f.request('/api/auth/login',{username:'admin2',password}); assert.equal((await f.request('/api/users',undefined,second.cookie)).status,200);
+ assert.equal((await f.request('/api/users/'+admin.data.user.id,{active:false},admin.cookie,'PATCH')).status,400);
+ assert.equal((await f.request('/api/users/'+id,{role:'user'},admin.cookie,'PATCH')).status,200);
+ assert.equal((await f.request('/api/auth/me',undefined,second.cookie)).status,401);
+ second=await f.request('/api/auth/login',{username:'admin2',password});assert.equal((await f.request('/api/users',undefined,second.cookie)).status,403);
+ const next='nova-senha-longa-2026';
+ assert.equal((await f.request('/api/auth/password',{currentPassword:password,password:next},second.cookie)).status,200);
+ assert.equal((await f.request('/api/auth/me',undefined,second.cookie)).status,401);
+ assert.equal((await f.request('/api/auth/login',{username:'admin2',password})).status,401);
+ second=await f.request('/api/auth/login',{username:'admin2',password:next});assert.equal(second.status,200);
+ assert.equal((await f.request('/api/users/'+id,{active:false},admin.cookie,'PATCH')).status,200);
+ assert.equal((await f.request('/api/data',undefined,second.cookie)).status,401);
+ assert.equal((await f.request('/api/auth/login',{username:'admin2',password:next})).status,401);
+ await f.request('/api/auth/logout',{},admin.cookie);assert.equal((await f.request('/api/users',undefined,admin.cookie)).status,401);
+ f.env.DB.close();
+});
+test('login rejects bad credentials and rate limits repeated attempts', async () => {
+ const f=fixture();await f.setup();
+ for(let i=0;i<10;i++)assert.equal((await f.request('/api/auth/login',{username:'flavio',password:'bad'})).status,401);
+ assert.equal((await f.request('/api/auth/login',{username:'flavio',password})).status,429);
+ f.env.DB.close();
+});
+test('concurrent setup creates exactly one administrator', async () => {
+ const f=fixture();
+ const results=await Promise.all([1,2].map(i=>f.request('/api/auth/setup',{token:f.env.BOOTSTRAP_TOKEN,name:'Admin '+i,username:'admin'+i,password})));
+ assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+ assert.equal((await f.env.DB.prepare('SELECT count(*) AS n FROM users').first()).n,1);
+ f.env.DB.close();
+});

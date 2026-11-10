@@ -151,7 +151,7 @@ export async function handleBackupJob(request, env) {
   if (saved.users.length !== copy.accounts || saved.userData.length !== copy.accounts) backupFail('Backup incompleto.');
   if (saved.version >= 2) {
     const { results: files } = await env.DB.prepare('SELECT * FROM backup_files WHERE backup_id = ?').bind(copy.id).all();
-    if (files.length !== copy.accounts * 2) backupFail('As pastas dos usuários estão incompletas.');
+    if (files.length !== copy.accounts * 2) backupFail('As pastas dos técnicos estão incompletas.');
     for (const file of files) await backupObject(env, file);
   }
   return backupJson({ ok: true, verified: true, backup: copy, retentionDays: BACKUP_DAYS });

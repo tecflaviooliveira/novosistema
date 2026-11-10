@@ -39,14 +39,17 @@ export const App = {
     this.user = (await this.api('/api/auth/me')).user;
     if (this.user.role === 'admin' && location.pathname === '/controle-producao.html') {
       location.replace('/painel.html');
-      throw new Error('O cadastro de O.S é exclusivo dos usuários de produção.');
+      throw new Error('O cadastro de O.S é exclusivo dos técnicos de produção.');
     }
     document.querySelectorAll('[data-production-only]').forEach(el => { el.hidden = this.user.role !== 'user'; });
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = this.user.role !== 'admin'; });
     const bar = document.createElement('nav'); bar.className = 'account-bar'; bar.setAttribute('aria-label', 'Conta e navegação');
-    const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Usuário'}`; bar.append(name);
-    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html']] : [])]) {
-      const a = document.createElement('a'); a.textContent = label; a.href = href; bar.append(a);
+    const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Técnico'}`; bar.append(name);
+    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Técnicos', '/usuarios.html#producao'], ['Cadastros', '/usuarios.html#cadastros']] : [])]) {
+      const a = document.createElement('a'); a.textContent = label; a.href = href;
+      if (href.startsWith('/usuarios.html#')) a.dataset.adminView = href.split('#')[1];
+      if (label === 'Cadastros') a.className = 'registration-link';
+      bar.append(a);
     }
     const password = document.createElement('button'); password.textContent = 'Trocar senha'; password.type = 'button'; password.onclick = () => this.changePassword(); bar.append(password);
     const logout = document.createElement('button'); logout.textContent = 'Sair'; logout.type = 'button'; logout.onclick = async () => {
@@ -72,7 +75,7 @@ export const App = {
     const box = document.createElement('div'); box.className = 'scope-control';
     const label = document.createElement('label'); label.textContent = 'Produção de'; label.htmlFor = 'productionOwner';
     const select = document.createElement('select'); select.id = 'productionOwner';
-    const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Todos os usuários'; select.append(all);
+    const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Todos os técnicos'; select.append(all);
     for (const u of users) { const opt = document.createElement('option'); opt.value = u.id; opt.textContent = u.name + (u.active ? '' : ' (inativo)'); select.append(opt); }
     select.value = new URLSearchParams(location.search).get('userId') || 'all';
     select.onchange = () => { location.href = '/relatorio-producao.html?userId=' + encodeURIComponent(select.value); };

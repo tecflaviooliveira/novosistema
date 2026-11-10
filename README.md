@@ -4,9 +4,9 @@ Versão com contas próprias e banco de dados persistente Cloudflare D1. Os arqu
 
 ## Primeiro acesso
 
-O responsável recebe um link exclusivo de configuração. Nesse link, escolhe nome, login e senha (até 8 caracteres) para o primeiro administrador. O link só funciona enquanto não existir nenhum usuário. A produção anterior, transferida pelo procedimento de importação autenticado, fica nessa primeira conta.
+O responsável recebe um link exclusivo de configuração. Nesse link, escolhe nome, login e senha (até 8 caracteres) para o primeiro administrador. O link só funciona enquanto não existir nenhum técnico. A produção anterior, transferida pelo procedimento de importação autenticado, fica nessa primeira conta.
 
-Depois, use **Usuários** para cadastrar técnicos ou outros administradores. Usuários comuns só acessam a própria produção. Administradores podem consultar a produção de qualquer conta e o relatório consolidado de todos, e não possuem a função de cadastrar ou editar O.S. O cadastro e a edição ficam disponíveis apenas às contas comuns. Produções anteriormente vinculadas a administradores continuam preservadas para consulta nos relatórios. É possível redefinir senhas, mudar perfis e desativar acessos sem apagar a produção.
+Depois, use **Cadastros** no menu superior para cadastrar técnicos ou outros administradores. Técnicos comuns só acessam a própria produção. Administradores podem consultar a produção de qualquer conta e o relatório consolidado de todos, e não possuem a função de cadastrar ou editar O.S. O cadastro e a edição ficam disponíveis apenas às contas comuns. Produções anteriormente vinculadas a administradores continuam preservadas para consulta nos relatórios. É possível redefinir senhas, mudar perfis e desativar acessos sem apagar a produção.
 
 Novas senhas, inclusive redefinições e trocas, aceitam de 1 a 8 caracteres. Senhas anteriores mais longas continuam válidas no login e como senha atual até serem trocadas pelo responsável.
 
@@ -20,7 +20,7 @@ Use **Salvar PDF** para baixar a ficha pelo diálogo de impressão do navegador.
 
 O servidor protege todas as contas antes e depois das alterações. As cópias completas ficam no armazenamento privado R2, com retenção de 30 dias, e uma rotina na nuvem cria e verifica uma cópia diária às 2h em `America/Sao_Paulo`, mesmo com o aplicativo fechado. As contas sem O.S também são incluídas. Na tela **Backups**, administradores podem conferir data, total de contas e registros, baixar o JSON verificado ou criar outra cópia.
 
-Planilhas e relatórios ficam em `backups/usuarios/LOGIN-ID/AAAA-MM-DD/`, separados nas subpastas `planilhas` e `relatorios`. Na tela **Backups**, o botão **Planilhas e relatórios** mostra essas pastas e os downloads de cada usuário. A planilha CSV pode ser aberta no Excel; o relatório HTML pode ser aberto no navegador e impresso como PDF. A cópia completa do sistema fica separada em `backups/sistema/AAAA-MM-DD/`.
+Planilhas e relatórios ficam em `backups/usuarios/LOGIN-ID/AAAA-MM-DD/`, separados nas subpastas `planilhas` e `relatorios`. Na tela **Backups**, o botão **Planilhas e relatórios** mostra essas pastas e os downloads de cada técnico. A planilha CSV pode ser aberta no Excel; o relatório HTML pode ser aberto no navegador e impresso como PDF. A cópia completa do sistema fica separada em `backups/sistema/AAAA-MM-DD/`.
 
 Consulte [BACKUP_AUTOMATION.md](BACKUP_AUTOMATION.md) para o protocolo do agendamento, recuperação de falhas e aquisição de acesso sem credenciais em arquivos ou prompts. A migração `0001_backups.sql` adiciona somente o catálogo; os arquivos ficam fora do banco principal. O download e a rotina diária verificam o checksum do arquivo. Sessões abertas e segredos de ambiente são excluídos dos backups.
 

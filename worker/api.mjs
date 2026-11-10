@@ -148,7 +148,7 @@ export async function handleApi(request, env) {
       const user = await db.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
       const stored = user?.password_hash || `pbkdf2-sha256$100000$${'0'.repeat(64)}$${'0'.repeat(64)}`;
       const calculated = await passwordHash(password, stored.split('$')[2]);
-      if (!user || !user.active || !equal(calculated, stored)) fail(401, 'Usuário ou senha incorretos.');
+      if (!user || !user.active || !equal(calculated, stored)) fail(401, 'Técnico ou senha incorretos.');
       await db.prepare('DELETE FROM login_attempts WHERE key = ?').bind('login:' + username).run();
       return startSession(request, db, user, 200, await backupAfterChange(env));
     }
@@ -186,7 +186,7 @@ export async function handleApi(request, env) {
       if (target !== user.id && user.role !== 'admin') fail(403, 'Você só pode acessar a sua produção.');
       if (target === 'all' && request.method === 'GET' && user.role === 'admin') {
         const rows = await db.prepare('SELECT d.payload, u.name, u.id FROM user_data d JOIN users u ON u.id = d.user_id ORDER BY u.name').all();
-        const combined = { records: [], archivedRecords: [], monthlyReports: [], tecnico: 'Todos os usuários', owner: { id: 'all', name: 'Todos os usuários' }, revision: 0 };
+        const combined = { records: [], archivedRecords: [], monthlyReports: [], tecnico: 'Todos os técnicos', owner: { id: 'all', name: 'Todos os técnicos' }, revision: 0 };
         const monthly = new Map();
         for (const row of rows.results) {
           const data = JSON.parse(row.payload);
@@ -204,14 +204,14 @@ export async function handleApi(request, env) {
         return json(combined);
       }
       const owner = await db.prepare('SELECT id, name FROM users WHERE id = ?').bind(target).first();
-      if (!owner) fail(404, 'Usuário não encontrado.');
+      if (!owner) fail(404, 'Técnico não encontrado.');
       if (request.method === 'GET') {
         const row = await db.prepare('SELECT payload, revision FROM user_data WHERE user_id = ?').bind(target).first();
         return json({ ...(row ? JSON.parse(row.payload) : emptyData(owner.name)), revision: row?.revision || 0, owner: { id: target, name: owner.name } });
       }
       if (request.method === 'POST') {
-        if (user.role === 'admin') fail(403, 'Administradores podem consultar a produção. O cadastro e a edição de O.S são exclusivos dos usuários de produção.');
-        if (target !== user.id) fail(403, 'A produção de outros usuários está disponível apenas para consulta.');
+        if (user.role === 'admin') fail(403, 'Administradores podem consultar a produção. O cadastro e a edição de O.S são exclusivos dos técnicos de produção.');
+        if (target !== user.id) fail(403, 'A produção de outros técnicos está disponível apenas para consulta.');
         const body = await bodyOf(request);
         if (!Number.isSafeInteger(body.revision) || body.revision < 0) fail(400, 'Versão dos dados inválida.');
         const data = normalizeData(body, user.name);
@@ -247,7 +247,7 @@ export async function handleApi(request, env) {
       if (pathname.startsWith('/api/users/') && request.method === 'PATCH') {
         const id = decodeURIComponent(pathname.slice('/api/users/'.length)), body = await bodyOf(request);
         const target = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
-        if (!target) fail(404, 'Usuário não encontrado.');
+        if (!target) fail(404, 'Técnico não encontrado.');
         // Administrators cannot remove their own administrative access.
         if (id === user.id && (body.active === false || (body.role && body.role !== 'admin'))) fail(400, 'Você não pode desativar ou retirar o perfil de administrador da própria conta.');
         const role = body.role ?? target.role, active = body.active === undefined ? target.active : Number(body.active === true);

@@ -32,7 +32,7 @@ async function showFiles(copy, button) {
       }
       body.append(row);
     }
-    if (!files.length) { const row = document.createElement('tr'), cell = document.createElement('td'); cell.colSpan = 4; cell.textContent = 'Cópia antiga: use o arquivo completo JSON. Novas cópias incluem as pastas por usuário.'; row.append(cell); body.append(row); }
+    if (!files.length) { const row = document.createElement('tr'), cell = document.createElement('td'); cell.colSpan = 4; cell.textContent = 'Cópia antiga: use o arquivo completo JSON. Novas cópias incluem as pastas por técnico.'; row.append(cell); body.append(row); }
     document.getElementById('filesDate').textContent = 'Cópia de ' + new Date(copy.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
     document.getElementById('filesPanel').hidden = false;
     document.getElementById('filesPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });

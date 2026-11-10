@@ -45,7 +45,7 @@ export const App = {
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = this.user.role !== 'admin'; });
     const bar = document.createElement('nav'); bar.className = 'account-bar'; bar.setAttribute('aria-label', 'Conta e navegação');
     const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Usuário'}`; bar.append(name);
-    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html'], ['Backups', '/backups.html']] : [])]) {
+    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html']] : [])]) {
       const a = document.createElement('a'); a.textContent = label; a.href = href; bar.append(a);
     }
     const password = document.createElement('button'); password.textContent = 'Trocar senha'; password.type = 'button'; password.onclick = () => this.changePassword(); bar.append(password);

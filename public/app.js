@@ -83,7 +83,10 @@ export const App = {
       history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);
     }
     select.onchange = () => { location.href = '/relatorio-producao.html?userId=' + encodeURIComponent(select.value); };
-    box.append(label, select); document.getElementById('cloudStatus').after(box);
+    box.append(label, select);
+    const toolbar = document.getElementById('reportToolbar');
+    if (toolbar) { box.className = 'report-owner'; toolbar.prepend(box); }
+    else document.getElementById('cloudStatus').after(box);
     this.status('Consulta: ' + select.selectedOptions[0]?.textContent);
   },
   changePassword() {

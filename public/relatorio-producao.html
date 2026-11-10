@@ -41,8 +41,7 @@
 
     header {
       background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 16mm 16mm 8mm;
+      padding: 16mm 16mm 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -68,6 +67,27 @@
       align-items: center;
       flex-wrap: wrap;
     }
+
+    .report-toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 24px;
+      width: calc(100% - 32px);
+      max-width: 1180px;
+      margin: 12px auto;
+      padding: 12px 20px;
+      background: #e7f2ee;
+      font-size: 14px;
+    }
+    .report-owner { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .report-owner label { display: block; white-space: nowrap; color: var(--text); }
+    .report-toolbar .controls { gap: 18px; }
+    .report-toolbar select { width: auto; min-height: 36px; font-size: 14px; }
+    .report-owner select { width: 220px; max-width: 100%; }
+    #monthFilter { min-width: 110px; }
+    #yearFilter { min-width: 82px; }
+    .report-toolbar .btn { min-height: 36px; font-size: 14px; }
 
     select,
     input[type="month"] {
@@ -171,7 +191,11 @@
         box-shadow: none;
       }
       .main { padding: 16px; }
-      header { padding: 16px; }
+      header { padding: 24px 16px 0; }
+      .report-toolbar { gap: 14px; margin: 12px auto; padding: 14px; }
+      .report-toolbar .controls { gap: 10px; }
+      .report-owner { width: 100%; }
+      .report-owner select { flex: 1; min-width: 0; }
     }
 
     /* Table */
@@ -288,27 +312,20 @@
 </head>
 <body>
 
+<section class="report-toolbar" id="reportToolbar" aria-label="Filtros do relatório">
+  <div class="controls">
+    <select id="monthFilter" aria-label="Mês do relatório"><option value="all">Todos os meses</option></select>
+    <select id="yearFilter" aria-label="Ano do relatório"><option value="all">Todos os anos</option></select>
+    <button class="btn" type="button" id="showTableButton">Mostrar tabela</button>
+    <button class="btn" type="button" id="printReportButton" disabled>Imprimir</button>
+  </div>
+</section>
+
 <div class="report-page">
 <header>
   <div class="header-left">
     <h1>📊 Relatório de Produção</h1>
-    <p id="headerSub">Carregando dados...</p>
-  </div>
-  <div class="controls">
-    <nav class="nav-links" aria-label="Navegação">
-      <a href="/painel.html">Início</a>
-      <a href="controle-producao.html" data-production-only hidden>Cadastro</a>
-    </nav>
-    <select id="yearFilter"><option value="all">Todos os anos</option></select>
-    <select id="monthFilter"><option value="all">Todos os meses</option></select>
-    <label class="filter-field" for="reportMonthSearch">
-      <span>Pesquisar relatorio por mes</span>
-      <input id="reportMonthSearch" type="month">
-    </label>
-    <button class="btn" type="button" id="reportMonthButton">Pesquisar</button>
-    <button class="btn" type="button" id="showTableButton">Mostrar tabela</button>
-    <button class="btn secondary" type="button" id="clearMonthSearch">Todos</button>
-    <button class="btn" type="button" id="printReportButton" disabled>Imprimir</button>
+    <p id="headerSub" hidden>Carregando dados...</p>
   </div>
 </header>
 
@@ -1321,61 +1338,12 @@
       monthSel.value = currentMonth;
     }
 
-    const reportMonthInput = document.getElementById('reportMonthSearch');
-    const reportMonthButton = document.getElementById('reportMonthButton');
     const showTableButton = document.getElementById('showTableButton');
-    const clearMonthSearch = document.getElementById('clearMonthSearch');
-
-    function syncMonthSearchInput() {
-      if (sel.value === 'all' || monthSel.value === 'all') {
-        reportMonthInput.value = '';
-        return;
-      }
-      reportMonthInput.value = `${sel.value}-${String(Number(monthSel.value) + 1).padStart(2, '0')}`;
-    }
-
-    const update = () => {
-      syncMonthSearchInput();
-      render(sel.value, monthSel.value);
-    };
-
-    reportMonthButton.addEventListener('click', () => {
-      const value = reportMonthInput.value;
-      if (!value) {
-        monthSel.value = 'all';
-        render(sel.value, monthSel.value);
-        return;
-      }
-
-      const [year, month] = value.split('-');
-      if (![...sel.options].some(option => option.value === year)) {
-        const opt = document.createElement('option');
-        opt.value = year;
-        opt.textContent = year;
-        sel.appendChild(opt);
-      }
-      sel.value = year;
-      monthSel.value = String(Number(month) - 1);
-      render(sel.value, monthSel.value);
-    });
+    const update = () => render(sel.value, monthSel.value);
 
     showTableButton.addEventListener('click', () => {
       const records = getFiltered(sel.value, monthSel.value);
       openRecordsTable(records, getPeriodLabel(sel.value, monthSel.value));
-    });
-
-    clearMonthSearch.addEventListener('click', () => {
-      sel.value = years.length === 1 ? String(years[0]) : 'all';
-      monthSel.value = 'all';
-      reportMonthInput.value = '';
-      render(sel.value, monthSel.value);
-    });
-
-    reportMonthInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        reportMonthButton.click();
-      }
     });
 
     sel.addEventListener('change', update);

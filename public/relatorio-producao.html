@@ -250,46 +250,40 @@
 
     #appContent { display: none; }
 
+    #printReport { display: none; font-family: 'Segoe UI', Arial, sans-serif; color: #1f2937; }
+    #printReport.is-measuring { display: block; position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; z-index: -1; }
+    .report-print-sheet { position: relative; width: 186mm; height: 265mm; overflow: hidden; background: #fff; break-after: page; page-break-after: always; }
+    .report-print-sheet:last-child { break-after: auto; page-break-after: auto; }
+    .report-print-content { position: absolute; top: 0; left: 0; width: 186mm; transform-origin: top left; }
+    .report-print-heading { margin-bottom: 5mm; padding-bottom: 3mm; border-bottom: 1px solid #d8dee8; }
+    #printReport h1 { margin: 0 0 2mm; font-size: 16pt; line-height: 1.2; }
+    .report-print-heading p { margin: 0; font-size: 9pt; line-height: 1.4; color: #64748b; overflow-wrap: anywhere; }
+    #printReport .summary-card, #printReport .table-card { margin: 0 0 4mm; padding: 3mm; border: 1px solid #d8dee8; border-radius: 2mm; break-inside: avoid; }
+    #printReport .summary-card h2, #printReport .table-card h2 { margin: 0 0 3mm; font-size: 10pt; line-height: 1.2; }
+    #printReport .summary-item { padding: 2mm 0; gap: 4mm; }
+    #printReport .summary-item dt { font-size: 10pt; }
+    #printReport .summary-value { font-size: 12pt; }
+    #printReport .summary-detail { margin-top: 1mm; font-size: 8.5pt; }
+    #printReport .tbl-wrap { overflow: visible; }
+    #printReport table { width: 100%; table-layout: fixed; font-size: 8.5pt; }
+    #printReport thead { display: table-header-group; }
+    #printReport tr { break-inside: avoid; page-break-inside: avoid; }
+    #printReport th, #printReport td { padding: 1.6mm 1mm; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+    #printReport th { font-size: 7.5pt; letter-spacing: 0; }
+    #printReport td span { font-size: inherit !important; }
+    #printReport .models-table { font-size: 10pt; }
+    #printReport .models-table th:last-child, #printReport .models-table td:last-child { width: 28mm; }
+    #printReport .report-print-content.is-dense th, #printReport .report-print-content.is-dense td { padding-top: .6mm; padding-bottom: .6mm; line-height: 1.05; }
+    .report-print-footer { position: absolute; bottom: 0; left: 0; width: 100%; height: 6mm; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #d8dee8; font-size: 8pt; color: #64748b; }
+
     @media print {
-      @page {
-        size: 21cm 29.7cm;
-        margin: 10mm;
-      }
-
-      * {
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
-
-      body {
-        padding: 0;
-        background: #fff;
-        width: auto;
-        min-height: auto;
-        overflow: visible;
-      }
-
-      .report-page {
-        width: 190mm;
-        min-height: 277mm;
-        height: auto;
-        box-shadow: none;
-        overflow: visible;
-      }
-
-      header {
-        padding: 16mm 16mm 8mm;
-      }
-
-      .controls {
-        display: none;
-      }
-
-      .main {
-        padding: 8mm 16mm 16mm;
-      }
-
+      @page { size: A4 portrait; margin: 15mm 12mm; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      html, body { margin: 0 !important; padding: 0 !important; width: auto; min-height: 0; background: #fff; }
+      body > :not(#printReport) { display: none !important; }
+      #printReport { display: block; position: static; visibility: visible; }
     }
+
   </style>
 </head>
 <body>
@@ -314,7 +308,7 @@
     <button class="btn" type="button" id="reportMonthButton">Pesquisar</button>
     <button class="btn" type="button" id="showTableButton">Mostrar tabela</button>
     <button class="btn secondary" type="button" id="clearMonthSearch">Todos</button>
-    <button class="btn" onclick="window.print()">Imprimir</button>
+    <button class="btn" type="button" id="printReportButton" disabled>Imprimir</button>
   </div>
 </header>
 
@@ -1231,12 +1225,66 @@
     }
   }
 
+  function prepareReportPrint() {
+    let output = document.getElementById('printReport');
+    if (!output) { output = document.createElement('div'); output.id = 'printReport'; document.body.append(output); }
+    output.replaceChildren();
+    const hasData = document.getElementById('appContent').style.display === 'block';
+    const groups = hasData
+      ? [[document.querySelector('.summary-card'), document.querySelector('[aria-labelledby="modelsHeading"]')], [document.getElementById('summaryBody').closest('.table-card'), document.getElementById('comparativoBody').closest('.table-card')]]
+      : [[document.getElementById('emptyState')]];
+    groups.forEach((cards, index) => {
+      const page = document.createElement('section'); page.className = 'report-print-sheet';
+      const content = document.createElement('div'); content.className = 'report-print-content';
+      const heading = document.createElement('div'); heading.className = 'report-print-heading';
+      const title = document.createElement('h1'); title.textContent = 'Relatório de produção';
+      const scope = document.createElement('p'); scope.textContent = tecnicoName || 'Produção';
+      const period = document.createElement('p'); period.textContent = hasData ? document.getElementById('kpiPeriodo').textContent : 'Sem produção cadastrada';
+      heading.append(title, scope, period); content.append(heading);
+      cards.forEach(card => {
+        if (!card) return;
+        const clone = card.cloneNode(true);
+        clone.removeAttribute('id'); clone.removeAttribute('aria-labelledby');
+        clone.querySelectorAll('[id], [aria-labelledby]').forEach(node => { node.removeAttribute('id'); node.removeAttribute('aria-labelledby'); });
+        content.append(clone);
+      });
+      const footer = document.createElement('div'); footer.className = 'report-print-footer';
+      const label = document.createElement('span'); label.textContent = 'Controle de Produção';
+      const number = document.createElement('span'); number.textContent = `Página ${index + 1} de ${groups.length}`;
+      footer.append(label, number); page.append(content, footer); output.append(page);
+    });
+    output.classList.add('is-measuring');
+    try {
+      output.querySelectorAll('.report-print-sheet').forEach(page => {
+        const content = page.querySelector('.report-print-content');
+        content.style.transform = 'none';
+        const available = page.clientHeight - page.querySelector('.report-print-footer').offsetHeight - 16;
+        if (content.scrollHeight > available) content.classList.add('is-dense');
+        let scale = 1;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          content.style.width = `${186 / scale}mm`;
+          const fitted = Math.min(scale, available / Math.max(content.scrollHeight, content.getBoundingClientRect().height, 1));
+          if (Math.abs(fitted - scale) < .001) { scale = fitted; break; }
+          scale = fitted;
+        }
+        content.style.width = `${186 / scale}mm`;
+        content.style.transform = `scale(${scale})`;
+      });
+    } finally { output.classList.remove('is-measuring'); }
+  }
+
+  document.getElementById('printReportButton').addEventListener('click', () => { prepareReportPrint(); window.print(); });
+  window.addEventListener('beforeprint', prepareReportPrint);
+  window.addEventListener('afterprint', () => document.getElementById('printReport')?.remove());
+
+
   // ── Init ───────────────────────────────────────────────────────────────
   async function init() {
     const data = await loadData();
     allRecords = mergeDetailedRecords(data.archivedRecords, data.records);
     monthlyReports = data.monthlyReports;
     tecnicoName = data.owner?.name || data.tecnico || App.user.name;
+    document.getElementById('printReportButton').disabled = false;
 
     if (!allRecords.length && !monthlyReports.length) {
       document.getElementById('emptyState').style.display = 'block';

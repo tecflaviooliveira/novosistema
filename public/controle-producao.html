@@ -391,10 +391,6 @@
       font-weight: 700;
     }
 
-    .production-stats {
-      color: var(--accent-strong);
-    }
-
     .table-hidden .note,
     .table-hidden .message {
       font-size: 12px;
@@ -1032,7 +1028,6 @@
         <p class="message warning" id="duplicateWarning" aria-live="polite"></p>
         <div class="data-box" aria-label="Dados">
           <p class="stats" id="recordStats">0 O.S cadastradas.</p>
-          <p class="stats production-stats" id="productionStats">Valor acumulado: R$ 0,00.</p>
         </div>
         <p class="note">Sua produção é salva na nuvem e fica disponível ao entrar com sua conta em outro dispositivo. A tabela aceita até 30 lançamentos por página. Use <strong>Salvar PDF</strong> para baixar uma cópia.</p>
       </section>
@@ -1095,15 +1090,6 @@
     await App.ready();
     document.querySelector('.app').hidden = false;
     const MAX_ROWS = 30;
-    const PRODUCTION_TIERS = [
-      { quantity: 0, value: 0 },
-      { quantity: 60, value: 100 },
-      { quantity: 70, value: 150 },
-      { quantity: 80, value: 200 },
-      { quantity: 100, value: 250 },
-      { quantity: 120, value: 300 },
-      { quantity: 130, value: 350 }
-    ];
     const STORAGE_KEY = App.scope('controle-producao-registros');
     const TECNICO_KEY = App.scope('controle-producao-tecnico');
     const BACKUP_KEY = App.scope('controle-producao-last-pdf-backup');
@@ -1125,7 +1111,6 @@
     const optionsToggle = document.getElementById('optionsToggle');
     const optionsMenu = document.getElementById('optionsMenu');
     const recordStats = document.getElementById('recordStats');
-    const productionStats = document.getElementById('productionStats');
     const sheetWrap = document.getElementById('sheetWrap');
     const osInput = document.getElementById('os');
     const searchInput = document.getElementById('searchOs');
@@ -1315,78 +1300,14 @@
       });
     }
 
-    function getProductionTotal(quantity) {
-      const total = Math.max(0, Number(quantity) || 0);
-      let accumulated = 0;
-
-      for (let index = 1; index < PRODUCTION_TIERS.length; index += 1) {
-        const previous = PRODUCTION_TIERS[index - 1];
-        const current = PRODUCTION_TIERS[index];
-        const rangeQuantity = current.quantity - previous.quantity;
-        const rangeValue = current.value - previous.value;
-        const quantityInRange = Math.min(Math.max(total - previous.quantity, 0), rangeQuantity);
-
-        accumulated += quantityInRange * (rangeValue / rangeQuantity);
-      }
-
-      const lastTier = PRODUCTION_TIERS[PRODUCTION_TIERS.length - 1];
-      if (total > lastTier.quantity) {
-        const previousTier = PRODUCTION_TIERS[PRODUCTION_TIERS.length - 2];
-        const extraUnitValue = (lastTier.value - previousTier.value) / (lastTier.quantity - previousTier.quantity);
-        accumulated += (total - lastTier.quantity) * extraUnitValue;
-      }
-
-      return accumulated;
-    }
-
-    function getCurrentPrinterValue(quantity) {
-      const nextQuantity = Math.max(1, Number(quantity) || 0);
-      return getProductionTotal(nextQuantity) - getProductionTotal(nextQuantity - 1);
-    }
-
-    function getNextProductionGoal(quantity) {
-      return PRODUCTION_TIERS.find((tier) => tier.quantity > quantity) || null;
-    }
-
     function clearTecnico() { saveTecnicoToStorage(App.user.name); updateSheetFooter(document); }
     function promptTecnicoIfNeeded() { saveTecnicoToStorage(App.user.name); return true; }
 
     function updateRecordStats() {
       const total = records.length;
-      const chargedTotal = records.filter((record) => record.status !== 'garantia').length;
-      const warrantyTotal = total - chargedTotal;
       const pages = Math.max(1, Math.ceil(total / MAX_ROWS));
-      const taxaTotal = records
-        .filter((record) => record.status === 'orcamento' && record.taxa === 'taxa')
-        .reduce((sum) => sum + 100, 0);
-      const outrosTotal = records
-        .filter((record) => record.status === 'orcamento' && record.taxa === 'outros')
-        .reduce((sum, record) => sum + (Number(record.valor) || 0), 0);
-      const aprovadaTotal = records
-        .filter((record) => record.status === 'aprovada')
-        .reduce((sum, record) => sum + (Number(record.valor) || 0), 0);
-      const financialTotal = taxaTotal + outrosTotal + aprovadaTotal;
-      const productionTotal = getProductionTotal(chargedTotal) + financialTotal;
-      const currentPrinterValue = getCurrentPrinterValue(chargedTotal + 1);
-      const nextGoal = getNextProductionGoal(chargedTotal);
-      const goalLabel = nextGoal
-        ? ` Proxima meta: ${nextGoal.quantity} impressoras (${formatCurrency(nextGoal.value)}).`
-        : ' Meta maxima atingida; novas impressoras seguem pelo ultimo valor da tabela.';
-      const warrantyLabel = warrantyTotal > 0
-        ? ` ${warrantyTotal} garantia${warrantyTotal === 1 ? '' : 's'} sem cobranca.`
-        : '';
-      const taxaLabel = taxaTotal > 0
-        ? ` Taxas: ${formatCurrency(taxaTotal)}.`
-        : '';
-      const outrosLabel = outrosTotal > 0
-        ? ` Outros: ${formatCurrency(outrosTotal)}.`
-        : '';
-      const aprovadaLabel = aprovadaTotal > 0
-        ? ` Aprovadas: ${formatCurrency(aprovadaTotal)}.`
-        : '';
       const pageLabel = total > 0 ? ` — ${pages} página(s) na impressão` : '';
       recordStats.textContent = `${total} O.S cadastrada${total === 1 ? '' : 's'}${pageLabel}.`;
-      productionStats.textContent = `Valor acumulado: ${formatCurrency(productionTotal)}. Impressoras cobradas: ${chargedTotal}.${warrantyLabel}${taxaLabel}${outrosLabel}${aprovadaLabel} Proxima impressora cobrada: ${formatCurrency(currentPrinterValue)}.${goalLabel}`;
     }
 
     function getPrintDateTimeLabel() {

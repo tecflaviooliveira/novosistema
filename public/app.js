@@ -45,7 +45,7 @@ export const App = {
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = this.user.role !== 'admin'; });
     const bar = document.createElement('nav'); bar.className = 'account-bar'; bar.setAttribute('aria-label', 'Conta e navegação');
     const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Técnico'}`; bar.append(name);
-    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'user' ? [['Minha produção', '/controle-producao.html']] : []), ...(this.user.role === 'admin' ? [['Cadastros', '/usuarios.html#cadastros']] : [])]) {
+    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'admin' ? [['Cadastros', '/usuarios.html#cadastros']] : [])]) {
       const a = document.createElement('a'); a.textContent = label; a.href = href;
       if (href.startsWith('/usuarios.html#')) a.dataset.adminView = href.split('#')[1];
       bar.append(a);

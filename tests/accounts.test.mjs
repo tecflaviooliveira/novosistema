@@ -2,12 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleApi } from '../worker/api.mjs';
 import { localDatabase } from '../scripts/sqlite.mjs';
+import { createHandler } from '../worker/router.mjs';
+import { App } from '../public/app.js';
 const password = 'teste-com-senha-forte-2026';
 function fixture() {
   const env = { DB: localDatabase(), BOOTSTRAP_TOKEN: crypto.randomUUID() };
-  const request = async (path, body, cookie = '', method = body === undefined ? 'GET' : 'POST', origin = 'https://production.test') => {
-    const res = await handleApi(new Request('https://production.test' + path, { method, headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie, 'CF-Connecting-IP': '127.0.0.1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), env);
-    return { status: res.status, data: await res.json(), cookie: res.headers.get('Set-Cookie')?.split(';')[0], rawCookie: res.headers.get('Set-Cookie') };
+  const tabSessions = new Map();
+  const request = async (path, body, cookie = '', method = body === undefined ? 'GET' : 'POST', origin = 'https://production.test', tabToken = tabSessions.get(cookie)) => {
+    const res = await handleApi(new Request('https://production.test' + path, { method, headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie, ...(tabToken ? { 'X-Production-Session': tabToken } : {}), 'CF-Connecting-IP': '127.0.0.1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), env);
+    const data = await res.json(), newCookie = res.headers.get('Set-Cookie')?.split(';')[0];
+    if (data.sessionToken) tabSessions.set(newCookie, data.sessionToken);
+    return { status: res.status, data, cookie: newCookie, rawCookie: res.headers.get('Set-Cookie') };
   };
   const setup = async () => { const result = await request('/api/auth/setup', { token: env.BOOTSTRAP_TOKEN, name: 'Flávio', username: 'flavio', password }); assert.equal(result.status, 201); return result; };
   return { env, request, setup };
@@ -82,4 +87,53 @@ test('concurrent setup creates exactly one administrator', async () => {
  assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
  assert.equal((await f.env.DB.prepare('SELECT count(*) AS n FROM users').first()).n,1);
  f.env.DB.close();
+});
+test('a cookie alone cannot reopen production and login cookies do not persist', async () => {
+ const f=fixture(),admin=await f.setup();
+ assert.doesNotMatch(admin.rawCookie,/Max-Age|Expires/i);
+ assert.equal((await f.request('/api/auth/me',undefined,admin.cookie)).status,200);
+ assert.equal((await f.request('/api/data',undefined,admin.cookie,'GET','https://production.test',null)).status,401);
+ assert.equal((await f.request('/api/auth/status',undefined,admin.cookie,'GET','https://production.test',null)).data.user,null);
+ assert.equal((await f.request('/api/auth/me',undefined,admin.cookie,'GET','https://production.test','0'.repeat(64))).status,401);
+ const login=await f.request('/api/auth/login',{username:'flavio',password});
+ assert.equal(login.status,200);
+ assert.equal((await f.request('/api/auth/me',undefined,login.cookie,'GET','https://production.test',admin.data.sessionToken)).status,401);
+ assert.equal((await f.request('/api/auth/me',undefined,login.cookie)).status,200);
+ const logout=await f.request('/api/auth/logout',{},login.cookie);
+ assert.match(logout.rawCookie,/Max-Age=0/);
+ f.env.DB.close();
+});
+test('opening the site always shows login while internal navigation retains the dashboard', async () => {
+ const f=fixture(),admin=await f.setup(),handler=createHandler({'/index.html':'dashboard','/login.html':'login'});
+ for(const path of ['/','/index.html']) {
+  const response=await handler(new Request('https://production.test'+path,{headers:{Cookie:admin.cookie}}),f.env);
+  assert.equal(response.status,303);assert.equal(response.headers.get('Location'),'/login.html');
+ }
+ assert.equal(await(await handler(new Request('https://production.test/painel.html'),f.env)).text(),'dashboard');
+ f.env.DB.close();
+});
+test('tab storage is required on the client and a new login restores access', async () => {
+ const f=fixture();await f.setup();
+ const originals={fetch:globalThis.fetch,sessionStorage:globalThis.sessionStorage,location:globalThis.location};
+ let cookie='',redirect='';const storage=new Map();
+ globalThis.sessionStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)};
+ globalThis.location={pathname:'/login.html',replace:url=>{redirect=url;}};
+ globalThis.fetch=async(url,options={})=>{
+  const response=await handleApi(new Request('https://production.test'+url,{...options,headers:{...options.headers,Origin:'https://production.test',Cookie:cookie}}),f.env);
+  if(response.headers.has('Set-Cookie'))cookie=response.headers.get('Set-Cookie').split(';')[0];
+  return response;
+ };
+ try {
+  await App.api('/api/auth/login',{method:'POST',body:JSON.stringify({username:'flavio',password})});
+  assert.ok(storage.has(App.sessionKey));
+  globalThis.location.pathname='/painel.html';
+  assert.equal((await App.api('/api/auth/me')).user.username,'flavio');
+  storage.clear(); // A new tab has no credentials from the previous tab.
+  await assert.rejects(()=>App.api('/api/auth/me'),error=>error.status===401);
+  assert.equal(redirect,'/login.html');
+  globalThis.location.pathname='/login.html';
+  await App.api('/api/auth/login',{method:'POST',body:JSON.stringify({username:'flavio',password})});
+  assert.equal((await App.api('/api/data')).owner.name,'Flávio');
+  App.clearSession();assert.equal(storage.size,0);
+ } finally {for(const[key,value]of Object.entries(originals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}f.env.DB.close();}
 });

@@ -4,9 +4,10 @@ export function createHandler(assets) {
     const url = new URL(request.url);
     let response;
     if (url.pathname.startsWith('/api/')) response = await handleApi(request, env);
+    else if (url.pathname === '/' || url.pathname === '/index.html') response = new Response(null, { status: 303, headers: { Location: '/login.html' } });
     else if (request.method !== 'GET' && request.method !== 'HEAD') response = new Response('Método não permitido', { status: 405 });
     else {
-      const route = url.pathname === '/' ? '/index.html' : url.pathname;
+      const route = url.pathname === '/painel.html' ? '/index.html' : url.pathname;
       const content = assets[route];
       response = content === undefined ? new Response('Página não encontrada', { status: 404 }) : new Response(request.method === 'HEAD' ? null : content, { headers: { 'Content-Type': route.endsWith('.js') ? 'text/javascript; charset=utf-8' : route.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8' } });
     }

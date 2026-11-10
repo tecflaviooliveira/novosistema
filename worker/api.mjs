@@ -72,19 +72,20 @@ function normalizeData(input, name) {
 }
 async function getSession(request, db) {
   const token = request.headers.get('Cookie')?.split(';').map(x => x.trim()).find(x => x.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
-  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  return db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1').bind(await digest(token), Date.now()).first();
+  const tabToken = request.headers.get('X-Production-Session');
+  if (!token || !tabToken || !/^[a-f0-9]{64}$/.test(token) || !/^[a-f0-9]{64}$/.test(tabToken)) return null;
+  return db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1').bind(await digest(token + ':' + tabToken), Date.now()).first();
 }
-function cookie(request, token, seconds = SESSION_SECONDS) {
-  return `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${seconds}${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`;
+function cookie(request, token) {
+  return `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/${token ? '' : '; Max-Age=0'}${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`;
 }
 async function startSession(request, db, user, status = 200) {
-  const token = random();
+  const token = random(), sessionToken = random();
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Date.now()),
-    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await digest(token), user.id, Date.now() + SESSION_SECONDS * 1000)
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await digest(token + ':' + sessionToken), user.id, Date.now() + SESSION_SECONDS * 1000)
   ]);
-  return json({ user: publicUser(user) }, status, { 'Set-Cookie': cookie(request, token) });
+  return json({ user: publicUser(user), sessionToken }, status, { 'Set-Cookie': cookie(request, token) });
 }
 async function throttle(db, key, limit) {
   const time = Date.now();
@@ -152,8 +153,8 @@ export async function handleApi(request, env) {
     if (pathname === '/api/auth/me' && request.method === 'GET') return json({ user: publicUser(user) });
     if (pathname === '/api/auth/logout' && request.method === 'POST') {
       const token = request.headers.get('Cookie')?.split(';').map(x => x.trim()).find(x => x.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
-      if (token) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(token)).run();
-      return json({ ok: true }, 200, { 'Set-Cookie': cookie(request, '', 0) });
+      if (token) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(token + ':' + request.headers.get('X-Production-Session'))).run();
+      return json({ ok: true }, 200, { 'Set-Cookie': cookie(request, '') });
     }
     if (pathname === '/api/auth/password' && request.method === 'POST') {
       const body = await bodyOf(request);

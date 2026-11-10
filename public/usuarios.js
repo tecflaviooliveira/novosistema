@@ -28,7 +28,7 @@ async function load() {
  }
 }
 try {
- await App.ready(); if (App.user.role !== 'admin') location.replace('/');
+ await App.ready(); if (App.user.role !== 'admin') location.replace('/painel.html');
  else { document.getElementById('adminContent').hidden = false; await load(); }
 } catch(e) { App.status(e.message, true); }
 document.getElementById('createUser').onsubmit = async e => {

@@ -1,19 +1,24 @@
 export const App = {
+  sessionKey: 'producao-tab-session',
   user: null,
   revision: 0,
   conflicted: false,
   dirty: false,
   editGeneration: 0,
   async api(url, options = {}) {
-    const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
+    let sessionToken = null;
+    try { sessionToken = sessionStorage.getItem(this.sessionKey); } catch {}
+    const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(sessionToken ? { 'X-Production-Session': sessionToken } : {}), ...options.headers } });
     const data = await response.json();
     if (!response.ok) {
-      if (response.status === 401 && !location.pathname.includes('login')) location.replace('/login.html');
+      if (response.status === 401 && !location.pathname.includes('login')) { this.clearSession(); location.replace('/login.html'); }
       if (response.status === 409 && url.startsWith('/api/data')) this.conflicted = true;
       throw Object.assign(new Error(data.error || 'Não foi possível concluir.'), { status: response.status });
     }
+    if (data.sessionToken) sessionStorage.setItem(this.sessionKey, data.sessionToken);
     return data;
   },
+  clearSession() { try { sessionStorage.removeItem(this.sessionKey); } catch {} },
   scope(key) { return `${key}:${this.user.id}`; },
   storeDraft(data) {
     this.dirty = true;
@@ -30,16 +35,17 @@ export const App = {
     this.user = (await this.api('/api/auth/me')).user;
     const bar = document.createElement('nav'); bar.className = 'account-bar'; bar.setAttribute('aria-label', 'Conta e navegação');
     const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Usuário'}`; bar.append(name);
-    for (const [label, href] of [['Início', '/'], ['Minha produção', '/controle-producao.html'], ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html']] : [])]) {
+    for (const [label, href] of [['Início', '/painel.html'], ['Minha produção', '/controle-producao.html'], ['Relatório', '/relatorio-producao.html'], ...(this.user.role === 'admin' ? [['Usuários', '/usuarios.html']] : [])]) {
       const a = document.createElement('a'); a.textContent = label; a.href = href; bar.append(a);
     }
     const password = document.createElement('button'); password.textContent = 'Trocar senha'; password.type = 'button'; password.onclick = () => this.changePassword(); bar.append(password);
     const logout = document.createElement('button'); logout.textContent = 'Sair'; logout.type = 'button'; logout.onclick = async () => {
       if (this.pendingSave && !await this.pendingSave()) return;
-      try { await this.api('/api/auth/logout', { method: 'POST', body: '{}' }); for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.endsWith(':' + this.user.id)) localStorage.removeItem(k); } location.replace('/login.html'); } catch (e) { this.status(e.message, true); }
+      try { await this.api('/api/auth/logout', { method: 'POST', body: '{}' }); this.clearSession(); for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.endsWith(':' + this.user.id)) localStorage.removeItem(k); } location.replace('/login.html'); } catch (e) { this.status(e.message, true); }
     }; bar.append(logout); document.body.prepend(bar);
     this.status('Conectado à nuvem. Produção vinculada à sua conta.');
     window.addEventListener('beforeunload', e => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
     if (location.pathname.includes('relatorio-producao')) await this.reportScope();
     return this.user;
   },

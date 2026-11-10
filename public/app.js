@@ -65,22 +65,27 @@ export const App = {
     return '/api/data' + (target ? '?userId=' + encodeURIComponent(target) : '');
   },
   async loadData() {
+    if (this.user?.role === 'admin' && this.hasReportTechnicians === false) return { records: [], archivedRecords: [], monthlyReports: [], tecnico: '', owner: { id: '', name: 'Nenhum técnico cadastrado' }, revision: 0 };
     const data = await this.api(this.dataUrl()); this.revision = data.revision; return data;
   },
   async reportScope() {
     if (this.user.role !== 'admin') return;
     const { users } = await this.api('/api/users');
     const technicians = users.filter(user => user.role === 'user');
+    this.hasReportTechnicians = technicians.length > 0;
     const box = document.createElement('div'); box.className = 'scope-control';
     const label = document.createElement('label'); label.textContent = 'Produção de'; label.htmlFor = 'productionOwner';
     const select = document.createElement('select'); select.id = 'productionOwner';
-    const all = document.createElement('option'); all.value = 'all'; all.textContent = 'Todos os técnicos'; select.append(all);
     for (const u of technicians) { const opt = document.createElement('option'); opt.value = u.id; opt.textContent = u.name + (u.active ? '' : ' (inativo)'); select.append(opt); }
-    const params = new URLSearchParams(location.search), requested = params.get('userId') || 'all';
-    select.value = technicians.some(user => user.id === requested) ? requested : 'all';
+    if (!technicians.length) {
+      const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Nenhum técnico cadastrado'; empty.disabled = true; select.append(empty); select.disabled = true;
+    }
+    const params = new URLSearchParams(location.search), requested = params.get('userId') || '';
+    select.value = technicians.some(user => user.id === requested) ? requested : (technicians.find(user => user.active) || technicians[0])?.id || '';
     if (requested !== select.value) {
-      params.set('userId', select.value);
-      history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);
+      if (select.value) params.set('userId', select.value);
+      else params.delete('userId');
+      history.replaceState(null, '', location.pathname + (params.size ? '?' + params.toString() : '') + location.hash);
     }
     select.onchange = () => { location.href = '/relatorio-producao.html?userId=' + encodeURIComponent(select.value); };
     box.append(label, select);

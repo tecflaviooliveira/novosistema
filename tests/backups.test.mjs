@@ -48,8 +48,9 @@ test('automatic files cover every account, including empty accounts, and can be 
   assert.equal((await f.request('/api/backups', undefined, f.first)).status, 403);
   assert.equal((await f.request('/api/backups/' + copy.id, undefined, f.first)).status, 403);
   assert.equal((await f.request('/api/backups')).status, 401);
-  // An O.S with the same number in another account remains a separate record in the full backup.
-  const other = await f.request('/api/data', { records: [record], archivedRecords: [], revision: 0 }, f.second);
+  // The same O.S number with a different type remains a separate record in the full backup.
+  const other = await f.request('/api/data', { records: [{ ...record, status: 'garantia' }], archivedRecords: [], revision: 0 }, f.second);
+  assert.equal(other.status, 200);
   assert.equal(other.data.backup.copy.records, 2);
   assert.equal((await f.request('/api/backups', undefined, f.admin)).data.enabled, true);
   f.env.DB.close();

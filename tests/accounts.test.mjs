@@ -51,7 +51,7 @@ test('tenant separation, administrator views and protection against stale saves'
  assert.equal((await f.request('/api/data',payload,admin.cookie)).status,403);
  const thirdCreated=await f.request('/api/users',{name:'Técnico 3',username:'tecnico3',password,role:'user'},admin.cookie);assert.equal(thirdCreated.status,201);
  const third=await f.request('/api/auth/login',{username:'tecnico3',password});
- assert.equal((await f.request('/api/data',payload,third.cookie)).status,200);
+ assert.equal((await f.request('/api/data',{...payload,records:[{...item,status:'garantia'}]},third.cookie)).status,200);
  const all=await f.request('/api/data?userId=all',undefined,admin.cookie); assert.equal(all.data.archivedRecords.length,2); assert.notEqual(all.data.archivedRecords[0].os,all.data.archivedRecords[1].os); assert.equal(all.data.monthlyReports[0].modelos.L3250,2);
  const overview=await f.request('/api/users',undefined,admin.cookie);assert.equal(overview.data.users.reduce((s,u)=>s+u.total,0),2);
  // A deletion explicitly removes a record from history too.
@@ -59,6 +59,48 @@ test('tenant separation, administrator views and protection against stale saves'
  assert.equal((await f.request('/api/data?userId='+id,undefined,admin.cookie)).data.archivedRecords.length,0);
  assert.equal((await f.request('/api/data',payload,admin.cookie,'POST','https://attacker.test')).status,403);
  f.env.DB.close();
+});
+test('O.S lookup covers other accounts and historical records without exposing their tables', async () => {
+ const f = fixture();
+ try {
+  const admin = await f.setup();
+  const technician = async (name, username) => {
+   const created = await f.request('/api/users', { name, username, password, role: 'user' }, admin.cookie);
+   assert.equal(created.status, 201);
+   return f.request('/api/auth/login', { username, password });
+  };
+  const owner = await technician('Ana', 'ana');
+  const other = await technician('Bia', 'bia');
+  const item = { os: '  0001-á ', modelo: 'L3250', serie: 'SN-PRIVADO', data: '2026-11-10', dataEntrada: '2026-11-09', status: 'orcamento' };
+  const unrelated = { ...item, os: '0001' };
+  const payload = { records: [item, unrelated], archivedRecords: [item], revision: 0 };
+  assert.equal((await f.request('/api/data', payload, owner.cookie)).status, 200);
+
+  const lookup = '/api/os-lookup?os=' + encodeURIComponent('0001-Á');
+  assert.equal((await f.request(lookup)).status, 401);
+  assert.equal((await f.request(lookup, undefined, admin.cookie)).status, 403);
+  assert.deepEqual((await f.request(lookup, undefined, owner.cookie)).data.matches, []);
+  assert.equal((await f.request('/api/data?userId=' + owner.data.user.id, undefined, other.cookie)).status, 403);
+  const matches = (await f.request(lookup, undefined, other.cookie)).data.matches;
+  assert.deepEqual(matches, [{ os: '0001-Á', status: 'orcamento', source: 'active', tecnico: 'Ana', data: '2026-11-10', dataEntrada: '2026-11-09', modelo: 'L3250' }]);
+  assert.deepEqual((await f.request('/api/os-lookup?os=1', undefined, other.cookie)).data.matches, []);
+
+  const archived = { records: [unrelated], archivedRecords: [item], revision: 1 };
+  assert.equal((await f.request('/api/data', archived, owner.cookie)).status, 200);
+  const blocked = await f.request('/api/data', { ...payload, records: [item], archivedRecords: [] }, other.cookie);
+  assert.equal(blocked.status, 422);
+  assert.equal(blocked.data.code, 'duplicate_os');
+  assert.equal(blocked.data.matches[0].source, 'archived');
+  assert.deepEqual((await f.request('/api/data', undefined, other.cookie)).data.records, []);
+  assert.equal((await f.request('/api/data', { ...payload, records: [{ ...item, status: 'garantia' }], archivedRecords: [] }, other.cookie)).status, 200);
+
+  const concurrent = { ...item, os: 'EXCLUSIVA' };
+  const race = await Promise.all([
+   f.request('/api/data', { revision: 2, records: [unrelated, concurrent], archivedRecords: [item] }, owner.cookie),
+   f.request('/api/data', { revision: 1, records: [{ ...item, status: 'garantia' }, concurrent], archivedRecords: [] }, other.cookie)
+  ]);
+  assert.deepEqual(race.map(result => result.status).sort(), [200, 422]);
+ } finally { f.env.DB.close(); }
 });
 test('administrator user comparison returns the report value without double counting history', async () => {
  const f = fixture();

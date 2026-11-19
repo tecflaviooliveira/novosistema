@@ -15,7 +15,7 @@ export const App = {
     if (!response.ok) {
       if (response.status === 401 && !location.pathname.includes('login')) { this.clearSession(); location.replace('/login.html'); }
       if (response.status === 409 && url.startsWith('/api/data')) this.conflicted = true;
-      throw Object.assign(new Error(data.error || 'Não foi possível concluir.'), { status: response.status });
+      throw Object.assign(new Error(data.error || 'Não foi possível concluir.'), { status: response.status, code: data.code, matches: data.matches });
     }
     if (data.sessionToken) sessionStorage.setItem(this.sessionKey, data.sessionToken);
     if (data.backup) this.backupWarning = data.backup.ok ? null : data.backup.error;

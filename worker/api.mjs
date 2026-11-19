@@ -5,6 +5,8 @@ const MAX_BODY = 1500000;
 const enc = new TextEncoder();
 const now = () => new Date().toISOString();
 const emptyData = name => ({ records: [], archivedRecords: [], monthlyReports: [], tecnico: name });
+const normalizeOSNumber = value => String(value || '').trim().toUpperCase();
+const productionOSKey = (os, status) => `${os}|${status || 'orcamento'}`;
 const publicUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, active: !!u.active });
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
@@ -53,7 +55,7 @@ function normalizeData(input, name) {
   });
   const records = clean(input.records), archived = clean(input.archivedRecords);
   const map = new Map();
-  for (const r of [...archived, ...records]) map.set(`${r.os.trim().toUpperCase()}|${r.status}`, r);
+  for (const r of [...archived, ...records]) map.set(productionOSKey(normalizeOSNumber(r.os), r.status), r);
   const archivedRecords = [...map.values()].sort((a, b) => a.data.localeCompare(b.data));
   const monthly = new Map();
   const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -70,6 +72,67 @@ function normalizeData(input, name) {
     }
   }
   return { records, archivedRecords, monthlyReports: [...monthly.values()].sort((a, b) => a.key.localeCompare(b.key)), tecnico: name, updatedAt: now() };
+}
+
+async function readOtherProduction(db, userId) {
+  const { results } = await db.prepare(`SELECT d.user_id, d.payload, d.revision, u.name
+    FROM user_data d JOIN users u ON u.id = d.user_id WHERE d.user_id <> ? ORDER BY u.name, u.id`).bind(userId).all();
+  return results;
+}
+
+function findOtherOrders(rows, isMatch) {
+  const matches = [];
+  for (const row of rows) {
+    const data = JSON.parse(row.payload);
+    const seen = new Set();
+    for (const [source, orders] of [['active', data.records], ['archived', data.archivedRecords]]) {
+      for (const record of orders || []) {
+        const os = normalizeOSNumber(record.os);
+        const status = record.status || 'orcamento';
+        const key = productionOSKey(os, status);
+        if (!os || !isMatch(os, key) || seen.has(key)) continue;
+        seen.add(key);
+        matches.push({ os, status, source, tecnico: row.name, data: record.data, dataEntrada: record.dataEntrada, modelo: record.modelo });
+      }
+    }
+  }
+  return matches;
+}
+
+async function saveProduction(request, env, user) {
+  const db = env.DB;
+  const body = await bodyOf(request);
+  if (!Number.isSafeInteger(body.revision) || body.revision < 0) fail(400, 'Versão dos dados inválida.');
+  const ownData = db.prepare('SELECT payload, revision FROM user_data WHERE user_id = ?').bind(user.id);
+  const stale = 'A produção foi alterada em outra aba ou dispositivo. Recarregue a página antes de continuar.';
+  const current = await ownData.first();
+  if (current?.revision !== body.revision) fail(409, stale);
+  const previous = JSON.parse(current.payload);
+  const keyFor = record => productionOSKey(normalizeOSNumber(record.os), record.status);
+  const previousKeys = new Set([...(previous.records || []), ...(previous.archivedRecords || [])].map(keyFor));
+  const data = normalizeData(body, user.name);
+  const addedKeys = new Set(data.archivedRecords.filter(record => normalizeOSNumber(record.os)).map(keyFor)
+    .filter(key => !previousKeys.has(key)));
+
+  const update = 'UPDATE user_data SET payload = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND revision = ?';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const peers = addedKeys.size ? await readOtherProduction(db, user.id) : null;
+    const matches = peers ? findOtherOrders(peers, (_os, key) => addedKeys.has(key)) : [];
+    if (matches.length) return json({ error: 'Esta O.S. já foi cadastrada por outro técnico com o mesmo tipo.', code: 'duplicate_os', matches }, 422);
+    if (attempt === 0) await backupBeforeChange(env);
+
+    // The same atomic update verifies the revisions whose O.S. were checked above.
+    const write = peers ? db.prepare(`${update} AND NOT EXISTS (
+      SELECT 1 FROM user_data d LEFT JOIN json_each(?) checked ON json_extract(checked.value, '$[0]') = d.user_id
+      WHERE d.user_id <> ? AND (checked.value IS NULL OR d.revision <> json_extract(checked.value, '$[1]'))
+    )`).bind(JSON.stringify(data), now(), user.id, body.revision, JSON.stringify(peers.map(row => [row.user_id, row.revision])), user.id)
+      : db.prepare(update).bind(JSON.stringify(data), now(), user.id, body.revision);
+    if ((await write.run()).meta.changes === 1) {
+      return json({ ok: true, revision: body.revision + 1, backup: await backupAfterChange(env) });
+    }
+    if (!peers || (await ownData.first())?.revision !== body.revision) fail(409, stale);
+  }
+  fail(503, 'A produção da equipe está sendo atualizada. Tente salvar novamente.');
 }
 async function getSession(request, db) {
   const token = request.headers.get('Cookie')?.split(';').map(x => x.trim()).find(x => x.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
@@ -181,6 +244,13 @@ export async function handleApi(request, env) {
       ]);
       return startSession(request, db, user, 200, await backupAfterChange(env));
     }
+    if (pathname === '/api/os-lookup' && request.method === 'GET') {
+      if (user.role !== 'user') fail(403, 'A consulta de cadastro é exclusiva dos técnicos de produção.');
+      const os = normalizeOSNumber(searchParams.get('os'));
+      if (!os || os.length > 200) fail(400, 'Informe um número de O.S. válido.');
+      const rows = await readOtherProduction(db, user.id);
+      return json({ matches: findOtherOrders(rows, number => number === os) });
+    }
     if (pathname === '/api/data') {
       const target = searchParams.get('userId') || user.id;
       if (target !== user.id && user.role !== 'admin') fail(403, 'Você só pode acessar a sua produção.');
@@ -212,13 +282,7 @@ export async function handleApi(request, env) {
       if (request.method === 'POST') {
         if (user.role === 'admin') fail(403, 'Administradores podem consultar a produção. O cadastro e a edição de O.S são exclusivos dos técnicos de produção.');
         if (target !== user.id) fail(403, 'A produção de outros técnicos está disponível apenas para consulta.');
-        const body = await bodyOf(request);
-        if (!Number.isSafeInteger(body.revision) || body.revision < 0) fail(400, 'Versão dos dados inválida.');
-        const data = normalizeData(body, user.name);
-        await backupBeforeChange(env);
-        const result = await db.prepare('UPDATE user_data SET payload = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND revision = ?').bind(JSON.stringify(data), now(), user.id, body.revision).run();
-        if (result.meta.changes !== 1) fail(409, 'A produção foi alterada em outra aba ou dispositivo. Recarregue a página antes de continuar.');
-        return json({ ok: true, revision: body.revision + 1, backup: await backupAfterChange(env) });
+        return await saveProduction(request, env, user);
       }
     }
     if (pathname === '/api/users' || pathname.startsWith('/api/users/')) {

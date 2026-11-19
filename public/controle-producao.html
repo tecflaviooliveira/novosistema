@@ -331,6 +331,16 @@
       font-weight: 700;
     }
 
+    #duplicateWarning {
+      min-height: 0;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+
+    #duplicateWarning:not(:empty) {
+      margin-top: 6px;
+    }
+
     .note {
       margin: 10px 0 0;
       color: var(--muted);
@@ -936,7 +946,8 @@
         <form id="entryForm">
           <div>
             <label for="os">Número da O.S</label>
-            <input id="os" name="os" autocomplete="off" required>
+            <input id="os" name="os" autocomplete="off" aria-describedby="duplicateWarning" required>
+            <p class="message" id="duplicateWarning" aria-live="polite"></p>
           </div>
 
           <div>
@@ -1025,7 +1036,6 @@
           </div>
         </div>
 
-        <p class="message warning" id="duplicateWarning" aria-live="polite"></p>
         <div class="data-box" aria-label="Dados">
           <p class="stats" id="recordStats">0 O.S cadastradas.</p>
         </div>
@@ -1148,6 +1158,9 @@
     let valorSelection = null;
     let pendingSubmit = false;
     let canArchiveMonthlyReports = false;
+    let teamLookup = null;
+    let teamLookupTimer = null;
+    let checkingRegistration = false;
 
     function todayISO() {
       const today = new Date();
@@ -1212,7 +1225,13 @@
 
     let cloudSaveQueue = Promise.resolve(true);
     let saveGeneration = 0;
-    function saveToFile(recordsToSave = records) {
+    function clearDraft(message) {
+      App.dirty = false;
+      try { localStorage.removeItem(App.scope('producao-draft')); } catch {}
+      App.status(message);
+    }
+
+    function saveToFile(recordsToSave = records, onDuplicate = null) {
       const snapshot = JSON.parse(JSON.stringify({ records: recordsToSave, archivedRecords }));
       ++saveGeneration;
       App.storeDraft(snapshot);
@@ -1223,13 +1242,13 @@
         const result = await App.api(DATA_API, { method: 'POST', body: JSON.stringify({ ...snapshot, revision: App.revision }) });
         App.revision = result.revision;
         canArchiveMonthlyReports = true;
-        if (generation === App.editGeneration) {
-          App.dirty = false;
-          try { localStorage.removeItem(App.scope('producao-draft')); } catch {}
-          App.status('Produção salva na nuvem.');
-        }
+        if (generation === App.editGeneration) clearDraft('Produção salva na nuvem.');
         return true;
-      }).catch(error => { App.status(error.message + ' Alterações mantidas como rascunho neste dispositivo.', true); return false; });
+      }).catch(error => {
+        if (onDuplicate && error.code === 'duplicate_os') onDuplicate(error.matches);
+        else App.status(error.message + ' Alterações mantidas como rascunho neste dispositivo.', true);
+        return false;
+      });
       return cloudSaveQueue;
     }
     App.pendingSave = () => { clearTimeout(saveFileTimer); return App.dirty ? saveToFile() : cloudSaveQueue; };
@@ -1381,8 +1400,8 @@
       valorSelection = null;
       pendingSubmit = false;
       dateInput.value = todayISO();
-      duplicateWarning.textContent = '';
-      osInput.classList.remove('is-invalid');
+      clearTeamLookup();
+      updateDuplicateWarning();
       submitButton.textContent = 'Inserir na tabela';
       osInput.focus();
     }
@@ -1788,17 +1807,82 @@
       ));
     }
 
+    function needsTeamCheck(os, status) {
+      const original = records[editIndex];
+      return Boolean(os && (!original || normalizeOS(original.os) !== os || (original.status || 'orcamento') !== status));
+    }
+
+    function clearTeamLookup() {
+      clearTimeout(teamLookupTimer);
+      teamLookup = null;
+    }
+
+    async function lookupTeamOS(os) {
+      const lookup = { os, loading: true };
+      teamLookup = lookup;
+      updateDuplicateWarning();
+      try {
+        const result = await App.api('/api/os-lookup?' + new URLSearchParams({ os }), { signal: AbortSignal.timeout(8000) });
+        lookup.matches = result.matches;
+        return true;
+      } catch {
+        lookup.error = true;
+        return false;
+      } finally {
+        lookup.loading = false;
+        if (teamLookup === lookup) updateDuplicateWarning();
+      }
+    }
+
+    function queueTeamLookup(delay) {
+      clearTimeout(teamLookupTimer);
+      const os = normalizeOS(osInput.value);
+      if (checkingRegistration || !needsTeamCheck(os, getSelectedStatus()) || teamLookup?.os === os) return;
+      teamLookupTimer = setTimeout(() => lookupTeamOS(os), delay);
+    }
+
+    function describeTeamOrder(record) {
+      return [
+        `Técnico ${record.tecnico}`,
+        getStatusLabel(record.status),
+        record.data && `Data ${formatDate(record.data)}`,
+        record.dataEntrada && `Entrada ${formatDate(record.dataEntrada)}`,
+        record.modelo && `Modelo ${record.modelo}`,
+        record.source === 'active' ? 'Tabela atual' : 'Histórico'
+      ].filter(Boolean).join(' · ');
+    }
+
     function updateDuplicateWarning() {
       const typedOS = normalizeOS(osInput.value);
-      const duplicateIndex = findDuplicateOSIndex(typedOS, getSelectedStatus(), editIndex);
-      const archivedDuplicate = hasArchivedDuplicate(typedOS, getSelectedStatus());
-      const hasDuplicate = duplicateIndex >= 0 || archivedDuplicate;
-      duplicateWarning.textContent = duplicateIndex >= 0
+      const status = getSelectedStatus();
+      const duplicateIndex = findDuplicateOSIndex(typedOS, status, editIndex);
+      const archivedDuplicate = hasArchivedDuplicate(typedOS, status);
+      const lookup = needsTeamCheck(typedOS, status) && teamLookup?.os === typedOS ? teamLookup : null;
+      const matches = lookup?.matches || [];
+      const teamDuplicate = matches.some(record => record.status === status);
+      const hasDuplicate = duplicateIndex >= 0 || archivedDuplicate || teamDuplicate;
+      const ownMessage = duplicateIndex >= 0
         ? `Atenção: a O.S ${typedOS} já está cadastrada com este mesmo tipo na linha ${duplicateIndex + 1}.`
         : archivedDuplicate
           ? `Atenção: a O.S ${typedOS} já foi cadastrada com este mesmo tipo em mês anterior.`
           : '';
+      let teamMessage = '';
+      if (matches.length) {
+        const title = teamDuplicate
+          ? `A O.S. ${typedOS} já foi cadastrada com este tipo por outro técnico.`
+          : `A O.S. ${typedOS} já foi cadastrada por outro técnico com outro tipo. Você pode continuar.`;
+        teamMessage = [title, ...matches.map(describeTeamOrder)].join('\n');
+      } else if (lookup?.loading) {
+        teamMessage = 'Consultando as planilhas da equipe…';
+      } else if (lookup?.error) {
+        teamMessage = 'Não foi possível consultar as planilhas da equipe. A consulta será repetida ao salvar.';
+      } else if (lookup && !ownMessage) {
+        teamMessage = 'Nenhum registro com este número nas planilhas dos outros técnicos.';
+      }
+      duplicateWarning.textContent = [ownMessage, teamMessage].filter(Boolean).join('\n');
+      duplicateWarning.classList.toggle('warning', hasDuplicate || Boolean(lookup?.error));
       osInput.classList.toggle('is-invalid', hasDuplicate);
+      osInput.setAttribute('aria-invalid', String(hasDuplicate));
       return hasDuplicate;
     }
 
@@ -1829,7 +1913,7 @@
 
       if (hasDuplicate) {
         if (showAlert) {
-          alert('Esta O.S já está cadastrada com este mesmo tipo. Digite outro número ou selecione outro tipo antes de continuar.');
+          alert(`${duplicateWarning.textContent}\n\nDigite outro número ou selecione outro tipo antes de continuar.`);
         }
         osInput.focus();
         osInput.select();
@@ -1961,8 +2045,8 @@
       valorSelection = record.status === 'aprovada' ? (Number(record.valor) || 0) : null;
 
       submitButton.textContent = 'Salvar edição';
-      duplicateWarning.textContent = '';
-      osInput.classList.remove('is-invalid');
+      clearTeamLookup();
+      updateDuplicateWarning();
       renderTable();
       osInput.focus();
       searchMessage.textContent = `Editando O.S ${record.os} (${getStatusLabel(record.status)}), linha ${index + 1}.`;
@@ -2076,12 +2160,52 @@
       updateSheetFooter(document, pageNumber, pageCount, records[pageStart]?.data || todayISO());
     }
 
-    form.addEventListener('submit', (event) => {
+    async function saveCheckedRecord(record) {
+      checkingRegistration = true;
+      app.inert = true;
+      clearTimeout(teamLookupTimer);
+      try {
+        if (App.conflicted || (App.dirty && !await App.pendingSave())) return false;
+        if (!await lookupTeamOS(record.os) || updateDuplicateWarning()) return false;
+
+        const nextRecords = records.slice();
+        if (editIndex >= 0) nextRecords[editIndex] = record;
+        else nextRecords.push(record);
+
+        let duplicates = null;
+        await saveToFile(nextRecords, matches => { duplicates = matches; });
+        if (duplicates) {
+          clearDraft('Produção sincronizada.');
+          teamLookup = { os: record.os, matches: duplicates.filter(match => match.os === record.os) };
+          updateDuplicateWarning();
+          return false;
+        }
+        records = nextRecords;
+        saveRecordsToStorage();
+        updateRecordStats();
+        return true;
+      } finally {
+        checkingRegistration = false;
+        app.inert = false;
+      }
+    }
+
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (checkingRegistration) return;
 
       const formData = new FormData(form);
       const os = normalizeOS(formData.get('os'));
       const status = String(formData.get('status') || 'orcamento');
+
+      if (blockDuplicateOSAdvance()) {
+        pendingSubmit = false;
+        if (teamLookup?.matches?.some(record => record.status === status)) {
+          clearTeamLookup();
+          queueTeamLookup(0);
+        }
+        return;
+      }
 
       if (status === 'orcamento' && !pendingSubmit && entryDateSelection === null) {
         pendingSubmit = true;
@@ -2103,12 +2227,6 @@
 
       pendingSubmit = false;
 
-      if (findDuplicateOSIndex(os, status, editIndex) >= 0 || hasArchivedDuplicate(os, status)) {
-        alert(`A O.S ${os} já está cadastrada com este mesmo tipo. Verifique antes de inserir novamente.`);
-        updateDuplicateWarning();
-        return;
-      }
-
       const record = {
         modelo: String(formData.get('modelo') || '').trim().toUpperCase(),
         serie: String(formData.get('serie') || '').trim().toUpperCase(),
@@ -2120,16 +2238,22 @@
         valor: status === 'aprovada' ? (valorSelection || 0) : (taxaSelection === 'outros' ? (outrosValor || 0) : 0)
       };
 
+      const checkTeam = needsTeamCheck(os, status);
+      if (checkTeam && !await saveCheckedRecord(record)) {
+        if (updateDuplicateWarning()) blockDuplicateOSAdvance(false);
+        return;
+      }
+
       if (editIndex >= 0) {
         records[editIndex] = record;
         foundIndex = editIndex;
         searchMessage.textContent = `O.S ${os} atualizada na linha ${editIndex + 1}.`;
       } else {
-        records.push(record);
+        if (!checkTeam) records.push(record);
         foundIndex = records.length - 1;
       }
 
-      saveRecords();
+      if (!checkTeam) saveRecords();
       closePreviousMonthsIfNeeded();
       renderTable();
       resetForm();
@@ -2173,7 +2297,11 @@
         const end = event.target.selectionEnd;
         event.target.value = event.target.value.toUpperCase();
         event.target.setSelectionRange(start, end);
-        if (fieldId === 'os') updateDuplicateWarning();
+        if (fieldId === 'os') {
+          if (teamLookup?.os !== normalizeOS(event.target.value)) clearTeamLookup();
+          updateDuplicateWarning();
+          queueTeamLookup(350);
+        }
       });
     });
 
@@ -2187,6 +2315,7 @@
       if (findDuplicateOSIndex(osInput.value, getSelectedStatus(), editIndex) >= 0) {
         setTimeout(() => blockDuplicateOSAdvance(false), 0);
       }
+      queueTeamLookup(0);
     });
 
     document.getElementById('modelo').addEventListener('focus', () => {
@@ -2196,6 +2325,7 @@
     form.querySelectorAll('input[name="status"]').forEach((statusInput) => {
       statusInput.addEventListener('change', () => {
         updateDuplicateWarning();
+        queueTeamLookup(0);
       });
     });
 

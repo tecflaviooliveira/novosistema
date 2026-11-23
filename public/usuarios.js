@@ -38,8 +38,28 @@ function renderProductionRanking(users) {
  }
  document.getElementById('productionRankingTable').hidden = !rows.length;
 }
+function renderMonthlyBudgets(monthlyBudgets) {
+ const number = new Intl.NumberFormat('pt-BR');
+ const date = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+ const body = document.getElementById('monthlyBudgetsBody');
+ body.replaceChildren();
+ for (const { month, budgets, approved } of monthlyBudgets) {
+  const row = body.insertRow();
+  const monthCell = document.createElement('th');
+  monthCell.scope = 'row';
+  monthCell.textContent = date.format(new Date(`${month}-01T00:00:00Z`));
+  row.append(monthCell);
+  row.insertCell().textContent = number.format(budgets);
+  row.insertCell().textContent = number.format(approved);
+ }
+ document.getElementById('monthlyBudgetsTable').hidden = !monthlyBudgets.length;
+ const status = document.getElementById('monthlyBudgetsStatus');
+ status.textContent = monthlyBudgets.length ? '' : 'Nenhum orçamento cadastrado pela equipe.';
+ status.hidden = monthlyBudgets.length > 0;
+}
 async function load() {
- const { users } = await App.api('/api/users');
+ const { users, monthlyBudgets } = await App.api('/api/users?monthlyBudgets=1');
+ renderMonthlyBudgets(monthlyBudgets);
  renderProductionRanking(users);
  document.getElementById('userCount').textContent = users.filter(user => user.role === 'user').length;
  document.getElementById('totalCount').textContent = users.reduce((s, u) => s + u.total, 0);
@@ -60,7 +80,10 @@ async function load() {
 try {
  await App.ready(); if (App.user.role !== 'admin') location.replace('/painel.html');
  else { selectAdminSection(); document.getElementById('adminContent').hidden = false; await load(); }
-} catch(e) { App.status(e.message, true); }
+} catch(e) {
+ App.status(e.message, true);
+ document.getElementById('monthlyBudgetsStatus').textContent = 'Não foi possível carregar os orçamentos.';
+}
 document.getElementById('createUser').onsubmit = async e => {
  e.preventDefault(); const btn = e.target.querySelector('[type=submit]'), msg = document.getElementById('createMessage'); btn.disabled = true; msg.textContent = '';
  try { await App.api('/api/users', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); e.target.reset(); msg.className = 'message success'; msg.textContent = 'Técnico cadastrado com produção separada.'; await load(); } catch(error) { msg.className = 'message error'; msg.textContent = error.message; } finally { btn.disabled = false; }

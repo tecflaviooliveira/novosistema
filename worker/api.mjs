@@ -7,6 +7,7 @@ const now = () => new Date().toISOString();
 const emptyData = name => ({ records: [], archivedRecords: [], monthlyReports: [], tecnico: name });
 const normalizeOSNumber = value => String(value || '').trim().toUpperCase();
 const productionOSKey = (os, status) => `${os}|${status || 'orcamento'}`;
+const productionDatePattern = /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/;
 const publicUser = u => ({ id: u.id, username: u.username, name: u.name, role: u.role, active: !!u.active });
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
@@ -60,7 +61,7 @@ function normalizeData(input, name) {
   const monthly = new Map();
   const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
   for (const r of archivedRecords) {
-    if (!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(r.data)) continue;
+    if (!productionDatePattern.test(r.data)) continue;
     const key = r.data.slice(0, 7), year = Number(key.slice(0, 4)), month = Number(key.slice(5));
     if (!monthly.has(key)) monthly.set(key, { key, year, month, label: `${months[month - 1]}/${year}`, orcamento: 0, aprovada: 0, garantia: 0, remoto: 0, total: 0, modelos: Object.create(null), taxaTotal: 0, aprovadaTotal: 0, isentos: 0, comTaxa: 0 });
     const m = monthly.get(key); m[r.status]++; m.total++;
@@ -72,6 +73,37 @@ function normalizeData(input, name) {
     }
   }
   return { records, archivedRecords, monthlyReports: [...monthly.values()].sort((a, b) => a.key.localeCompare(b.key)), tecnico: name, updatedAt: now() };
+}
+
+async function readMonthlyBudgets(db) {
+  const { results } = await db.prepare(`SELECT d.payload FROM user_data d
+    JOIN users u ON u.id = d.user_id WHERE u.role = 'user'`).all();
+  const budgetMonths = new Map();
+  const approvedOrders = new Set();
+  for (const row of results) {
+    // The archived snapshot also contains the current records.
+    const { archivedRecords } = JSON.parse(row.payload);
+    for (const record of archivedRecords) {
+      const os = normalizeOSNumber(record.os);
+      if (!os) continue;
+      if (record.status === 'aprovada') {
+        approvedOrders.add(os);
+      } else if ((record.status || 'orcamento') === 'orcamento' && productionDatePattern.test(record.data)) {
+        const month = record.data.slice(0, 7);
+        const previous = budgetMonths.get(os);
+        if (!previous || month < previous) budgetMonths.set(os, month);
+      }
+    }
+  }
+
+  const monthly = new Map();
+  for (const [os, month] of budgetMonths) {
+    if (!monthly.has(month)) monthly.set(month, { month, budgets: 0, approved: 0 });
+    const counts = monthly.get(month);
+    counts.budgets++;
+    if (approvedOrders.has(os)) counts.approved++;
+  }
+  return [...monthly.values()].sort((a, b) => b.month.localeCompare(a.month));
 }
 
 async function readOtherProduction(db, userId) {
@@ -293,7 +325,11 @@ export async function handleApi(request, env) {
           ROUND(COALESCE((SELECT SUM(COALESCE(json_extract(m.value, '$.taxaTotal'), 0) + COALESCE(json_extract(m.value, '$.aprovadaTotal'), 0))
             FROM json_each(d.payload, '$.monthlyReports') m), 0), 2) AS totalValue
           FROM users u LEFT JOIN user_data d ON d.user_id = u.id ORDER BY u.name`).all();
-        return json({ users: rows.results.map(u => ({ ...publicUser(u), total: u.total, totalValue: u.totalValue })) });
+        const users = rows.results.map(u => ({ ...publicUser(u), total: u.total, totalValue: u.totalValue }));
+        if (searchParams.get('monthlyBudgets') === '1') {
+          return json({ users, monthlyBudgets: await readMonthlyBudgets(db) });
+        }
+        return json({ users });
       }
       if (pathname === '/api/users' && request.method === 'POST') {
         const body = await bodyOf(request), c = credentials(body), role = body.role;

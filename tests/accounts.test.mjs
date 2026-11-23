@@ -136,6 +136,49 @@ test('administrator user comparison returns the report value without double coun
  } finally { f.env.DB.close(); }
 });
 
+test('admin monthly budgets count the same O.S. as approved in its original budget month', async () => {
+ const f = fixture();
+ try {
+  const order = (os, data, status = 'orcamento') => ({ os, data, status });
+  const imported = await f.request('/api/auth/setup/import', {
+   token: f.env.BOOTSTRAP_TOKEN,
+   data: { records: [order('LEGADO-ADMIN', '2026-08-01')], archivedRecords: [] }
+  });
+  assert.equal(imported.status, 200);
+  const admin = await f.setup();
+  const route = '/api/users?monthlyBudgets=1';
+  assert.deepEqual((await f.request(route, undefined, admin.cookie)).data.monthlyBudgets, []);
+
+  const hire = async (name, username) => {
+   assert.equal((await f.request('/api/users', { name, username, password, role: 'user' }, admin.cookie)).status, 201);
+   return f.request('/api/auth/login', { username, password });
+  };
+  const ana = await hire('Ana', 'ana');
+  const bia = await hire('Bia', 'bia');
+  const save = (account, records, archivedRecords = [], revision = 0) =>
+   f.request('/api/data', { records, archivedRecords, revision }, account.cookie);
+  const budget = order(' 0001-á ', '2026-09-29');
+  assert.equal((await save(ana, [budget, order('2', '2026-10-02'), order('3', '2026-10-08', 'garantia')], [budget])).status, 200);
+  assert.equal((await save(bia, [
+   order('0001-Á', '2026-10-01', 'aprovada'),
+   order('4', '2026-10-06', 'aprovada'),
+   order('5', '2026-10-17')
+  ])).status, 200);
+  assert.equal((await f.request(route)).status, 401);
+  assert.equal((await f.request(route, undefined, bia.cookie)).status, 403);
+  assert.equal((await f.request('/api/users/' + ana.data.user.id, { active: false }, admin.cookie, 'PATCH')).status, 200);
+
+  const overview = await f.request(route, undefined, admin.cookie);
+  assert.equal(overview.status, 200);
+  assert.deepEqual(overview.data.monthlyBudgets, [
+   { month: '2026-10', budgets: 2, approved: 0 },
+   { month: '2026-09', budgets: 1, approved: 1 }
+  ]);
+  assert.equal((await save(bia, [order('5', '2026-10-17')], [], 1)).status, 200);
+  assert.equal((await f.request(route, undefined, admin.cookie)).data.monthlyBudgets[1].approved, 0);
+ } finally { f.env.DB.close(); }
+});
+
 test('admin roles, resets, deactivation and logout invalidate access', async () => {
  const f=fixture(),admin=await f.setup();
  const created=await f.request('/api/users',{name:'Admin 2',username:'admin2',password,role:'admin'},admin.cookie); const id=created.data.user.id;

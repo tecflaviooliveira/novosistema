@@ -279,7 +279,6 @@
     .refusal-report [data-state="error"] { color: #ac2839; }
     .refusal-report table { min-width: 660px; }
     .refusal-report th, .refusal-report td { text-align: left; white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
-    .refusal-report td:last-child { white-space: pre-wrap; }
     .refusal-report th:last-child { width: 26%; }
     .budget-report { margin-top: 16px; }
     .budget-report p { margin-bottom: 12px; color: var(--muted); font-size: 14px; }
@@ -314,7 +313,6 @@
     .report-print-footer { position: absolute; bottom: 0; left: 0; width: 100%; height: 6mm; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #d8dee8; font-size: 8pt; color: #64748b; }
     #printReport .refusal-report .table-card { padding: 0; border: 0; break-inside: auto; }
     #printReport .refusal-report table { min-width: 0; }
-    #printReport .refusal-report td:last-child { white-space: pre-wrap; }
     #printReport .budget-report { padding: 0; border: 0; break-inside: auto; }
     #printReport .budget-report p { font-size: 9pt; }
 
@@ -387,7 +385,7 @@
       <p id="refusalReportStatus" role="status">Carregando O.S. recusadas…</p>
       <div class="tbl-wrap" id="refusalReportTable" hidden>
         <table aria-labelledby="reportTitle">
-          <thead><tr><th scope="col">Cadastro</th><th scope="col">O.S.</th><th scope="col">Modelo da impressora</th><th scope="col">Número de série</th><th scope="col" id="refusalAuthor" hidden>Registrada por</th><th scope="col">Situações</th><th scope="col">Motivo</th></tr></thead>
+          <thead><tr><th scope="col">Cadastro</th><th scope="col">O.S.</th><th scope="col">Modelo da impressora</th><th scope="col">Número de série</th><th scope="col" id="refusalAuthor" hidden>Registrada por</th><th scope="col">Situações</th></tr></thead>
           <tbody id="refusalReportBody"></tbody>
         </table>
       </div>
@@ -458,11 +456,12 @@
       const row = body.insertRow();
       const values = [formatDate(order.data), order.os, order.modelo, order.serie];
       if (teamRefusals) values.push(order.registeredBy);
-      for (const value of [...values, order.situations.join(', '), order.motivo]) row.insertCell().textContent = value;
+      values.push(order.situations.join(', '));
+      for (const value of values) row.insertCell().textContent = value;
     }
     document.getElementById('refusalReportTable').hidden = !orders.length;
     refusalStatus.textContent = orders.length
-      ? `${orders.length} ${orders.length === 1 ? 'O.S. recusada' : 'O.S. recusadas'} no período.`
+      ? (orders.length === 1 ? 'O.S. recusada no período' : 'O.S. recusadas no período')
       : 'Nenhuma O.S. recusada no período.';
   }
 

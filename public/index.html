@@ -25,7 +25,7 @@
       <article class="panel">
         <h2>Relatórios</h2>
         <p class="muted" id="reportDescription">Resumo da produção e modelos mais frequentes.</p>
-        <a class="button secondary" href="/relatorio-producao.html">Ver relatório</a>
+        <a class="button secondary" id="reportLink" href="/relatorio-producao.html">Ver relatório</a>
         <a class="button secondary" href="/relatorio-producao.html#recusadas" data-admin-only hidden>Estatística</a>
       </article>
       <article class="panel" data-admin-only hidden>
@@ -40,7 +40,7 @@
     </section>
   </main>
   <script type="module">
-    import { App } from '/app.js';
+    import { App, refusalReportHash } from '/app.js';
     try {
       const user = await App.ready();
       document.getElementById('greeting').textContent = 'Olá, ' + user.name;
@@ -51,6 +51,7 @@
       if (user.role === 'refused') {
         document.getElementById('systemIntro').textContent = 'Cadastre e acompanhe suas O.S. recusadas.';
         document.getElementById('reportDescription').textContent = 'Histórico de O.S. recusadas registradas pela sua conta.';
+        document.getElementById('reportLink').hash = refusalReportHash;
       }
     } catch (error) { App.status(error.message, true); }
   </script>

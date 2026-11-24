@@ -1,4 +1,5 @@
 export const roleLabels = { admin: 'Administrador', user: 'Técnico', refused: 'Cadastro de recusadas' };
+export const refusalReportHash = '#recusadas';
 
 export const App = {
   sessionKey: 'producao-tab-session',
@@ -59,11 +60,11 @@ export const App = {
     const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${roleLabels[this.user.role]}`; bar.append(name);
     const links = [['Início', '/painel.html']];
     if (this.user.role === 'admin') links.push(['Cadastros', '/usuarios.html#cadastros']);
-    if (this.user.role === 'refused') links.push(['Cadastrar recusada', '/os-recusadas.html'], ['Relatório', '/relatorio-producao.html']);
+    if (this.user.role === 'refused') links.push(['Cadastrar recusada', '/os-recusadas.html'], ['Relatório', '/relatorio-producao.html' + refusalReportHash]);
     for (const [label, href] of links) {
       const a = document.createElement('a'); a.textContent = label; a.href = href;
       if (href.startsWith('/usuarios.html#')) a.dataset.adminView = href.split('#')[1];
-      else if (href === location.pathname) a.setAttribute('aria-current', 'page');
+      else if (href.split('#')[0] === location.pathname) a.setAttribute('aria-current', 'page');
       bar.append(a);
     }
     const logout = document.createElement('button'); logout.textContent = 'Sair'; logout.type = 'button'; logout.onclick = async () => {
@@ -78,7 +79,7 @@ export const App = {
     this.status(connectionMessages[this.user.role]);
     window.addEventListener('beforeunload', e => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
     window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
-    if (location.pathname.includes('relatorio-producao')) await this.reportScope();
+    if (location.pathname === '/relatorio-producao.html' && location.hash !== refusalReportHash) await this.reportScope();
     return this.user;
   },
   dataUrl() {

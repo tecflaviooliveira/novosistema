@@ -24,7 +24,7 @@
       </article>
       <article class="panel">
         <h2>Relatórios</h2>
-        <p class="muted" id="reportDescription">Modelos mais frequentes e resumo mensal.</p>
+        <p class="muted" id="reportDescription">Resumo da produção e modelos mais frequentes.</p>
         <a class="button secondary" href="/relatorio-producao.html">Ver relatório</a>
         <a class="button secondary" href="/relatorio-producao.html#recusadas" data-admin-only hidden>Ver recusadas</a>
       </article>
@@ -46,7 +46,7 @@
       document.getElementById('greeting').textContent = 'Olá, ' + user.name;
       if (user.role === 'admin') {
         document.getElementById('systemIntro').textContent = 'Acompanhe a produção da equipe e gerencie os acessos ao sistema.';
-        document.getElementById('reportDescription').textContent = 'Produção mensal e O.S. recusadas da equipe.';
+        document.getElementById('reportDescription').textContent = 'Resumo da produção e O.S. recusadas da equipe.';
       }
       if (user.role === 'refused') {
         document.getElementById('systemIntro').textContent = 'Cadastre e acompanhe suas O.S. recusadas.';

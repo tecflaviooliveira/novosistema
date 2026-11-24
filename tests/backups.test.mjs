@@ -178,6 +178,7 @@ test('each account has its own spreadsheet and report folder, including accounts
     assert.ok(!csv.includes('pbkdf2'));
     const html = await (await downloadBackupFile(f.env, report.id)).text();
     assert.ok(html.includes('Modelos mais frequentes')); assert.ok(!html.includes('<script>'));
+    assert.doesNotMatch(html, /Resumo por mês|Comparativo entre meses/);
     if (user.id === f.first.data.user.id) { assert.ok(csv.includes('PRIVATE-FIRST')); assert.ok(csv.includes("'=HYPERLINK")); }
     else assert.ok(!csv.includes('PRIVATE-FIRST'));
   }

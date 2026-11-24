@@ -285,6 +285,9 @@
     .refusal-report th:nth-child(4) { width: 16%; }
     .refusal-report th:nth-child(5) { width: 15%; }
     .refusal-report th:last-child { width: 26%; }
+    .refusal-report .refusal-delete { display: block; min-height: 34px; max-width: 100%; margin-top: 8px; padding: 5px 7px; border: 1px solid #e7bcc1; border-radius: 6px; background: #fff3f4; color: #a32736; font: inherit; font-weight: 600; }
+    .refusal-report .refusal-delete:focus-visible { outline: 2px solid #a32736; outline-offset: 2px; }
+    .refusal-report .refusal-action-feedback { margin-top: 12px; margin-bottom: 0; }
     @media screen and (max-width: 700px) {
       .refusal-report th, .refusal-report td { padding-inline: 5px; }
     }
@@ -416,6 +419,7 @@
         <tbody id="refusalReportBody"></tbody>
       </table>
     </div>
+    <p class="refusal-action-feedback" id="refusalActionFeedback" role="status" hidden></p>
   </section>
   <section class="table-card statistics-card budget-report" id="monthlyBudgetsSection" aria-labelledby="monthlyBudgetsHeading" hidden>
     <h2 id="monthlyBudgetsHeading">Orçamentos e aprovações por mês</h2>
@@ -440,6 +444,8 @@
   const showRefusals = App.user.role === 'refused' || teamRefusals;
   const refusalSection = document.getElementById('refusalReportSection');
   const refusalStatus = document.getElementById('refusalReportStatus');
+  const refusalActionFeedback = document.getElementById('refusalActionFeedback');
+  const pendingRefusalDeletes = new Set();
   const monthlyBudgetsSection = document.getElementById('monthlyBudgetsSection');
   const refusalReportTitle = 'Relatório de O.S. recusadas';
   const localDate = new Intl.DateTimeFormat('en-CA', {
@@ -473,6 +479,38 @@
     }
   }
 
+  async function deleteRefusal(order, button) {
+    if (pendingRefusalDeletes.has(order.id) || !confirm(`Excluir a O.S. recusada ${order.os}, registrada por ${order.registeredBy}?`)) return;
+    pendingRefusalDeletes.add(order.id);
+    button.disabled = true;
+    refusalActionFeedback.hidden = true;
+    let message;
+    let failed = false;
+    try {
+      const { backup } = await App.api('/api/refused-orders/' + encodeURIComponent(order.id), { method: 'DELETE' });
+      refusedOrders = refusedOrders.filter(record => record.id !== order.id);
+      message = `O.S. recusada ${order.os} excluída.`;
+      if (backup?.ok === false) {
+        message += ' ' + backup.error;
+        failed = true;
+      }
+    } catch (error) {
+      if (error.status === 404) {
+        refusedOrders = refusedOrders.filter(record => record.id !== order.id);
+        message = `A O.S. recusada ${order.os} já foi excluída.`;
+      } else {
+        message = error.message;
+        failed = true;
+      }
+    } finally {
+      pendingRefusalDeletes.delete(order.id);
+      renderRefusals(document.getElementById('yearFilter').value, document.getElementById('monthFilter').value);
+    }
+    refusalActionFeedback.dataset.state = failed ? 'error' : 'ok';
+    refusalActionFeedback.textContent = message;
+    refusalActionFeedback.hidden = false;
+  }
+
   function renderRefusals(year, month) {
     if (!refusalsLoaded) return;
     const orders = refusedOrders.filter(order => reportMatchesFilter({ key: order.data.slice(0, 7) }, year, month));
@@ -488,8 +526,19 @@
       row.insertCell().append(date);
       const values = [order.os, order.modelo, order.serie];
       if (teamRefusals) values.push(order.registeredBy);
-      values.push(order.situations.join(', '));
       for (const value of values) row.insertCell().textContent = value;
+      const situations = row.insertCell();
+      situations.textContent = order.situations.join(', ');
+      if (teamRefusals) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'refusal-delete';
+        button.textContent = 'Excluir';
+        button.setAttribute('aria-label', `Excluir O.S. recusada ${order.os}`);
+        button.disabled = pendingRefusalDeletes.has(order.id);
+        button.addEventListener('click', () => deleteRefusal(order, button));
+        situations.append(button);
+      }
     }
     const hasOrders = orders.length > 0;
     document.getElementById('refusalReportTable').hidden = !hasOrders;
@@ -1284,7 +1333,11 @@
       scope.textContent = teamRefusals ? 'Toda a equipe' : App.user.name;
       period.textContent = getPeriodLabel(document.getElementById('yearFilter').value, document.getElementById('monthFilter').value);
       output.append(heading);
-      if (refusalsLoaded) output.append(cloneForPrint(refusalSection));
+      if (refusalsLoaded) {
+        const report = cloneForPrint(refusalSection);
+        report.querySelectorAll('.refusal-delete, .refusal-action-feedback').forEach(node => node.remove());
+        output.append(report);
+      }
       if (monthlyBudgets) output.append(cloneForPrint(monthlyBudgetsSection));
       return;
     }

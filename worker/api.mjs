@@ -95,6 +95,24 @@ async function handleRefusedOrders(request, env, user) {
   }
   return json({ ok: true, id, backup: await backupAfterChange(env) }, 201);
 }
+
+async function deleteRefusedOrder(env, user, id) {
+  if (user.role !== 'admin') fail(403, 'Apenas administradores podem excluir O.S. recusadas.');
+  const { DB: db } = env;
+  if (!await db.prepare('SELECT id FROM refused_orders WHERE id = ?').bind(id).first()) {
+    fail(404, 'O.S. recusada não encontrada.');
+  }
+
+  await backupBeforeChange(env);
+  const activeAdmin = "SELECT id FROM users WHERE id = ? AND role = 'admin' AND active = 1";
+  const result = await db.prepare(`DELETE FROM refused_orders WHERE id = ? AND EXISTS (${activeAdmin})`).bind(id, user.id).run();
+  if (result.meta.changes !== 1) {
+    if (!await db.prepare(activeAdmin).bind(user.id).first()) fail(403, 'Apenas administradores podem excluir O.S. recusadas.');
+    fail(404, 'O.S. recusada não encontrada.');
+  }
+  return json({ ok: true, backup: await backupAfterChange(env) });
+}
+
 function normalizeData(input, name) {
   if (!Array.isArray(input.records) || !Array.isArray(input.archivedRecords)) fail(400, 'Registros e arquivo devem ser listas.');
   const clean = list => list.map(r => {
@@ -343,6 +361,8 @@ export async function handleApi(request, env) {
       return json({ matches: findOtherOrders(rows, number => number === os) });
     }
     if (pathname === '/api/refused-orders') return await handleRefusedOrders(request, env, user);
+    const refusedOrderRoute = pathname.match(/^\/api\/refused-orders\/([a-f0-9-]{36})$/i);
+    if (refusedOrderRoute && request.method === 'DELETE') return await deleteRefusedOrder(env, user, refusedOrderRoute[1]);
     if (pathname === '/api/data') {
       if (user.role === 'refused') fail(403, 'Este perfil tem acesso ao cadastro e ao relatório de O.S. recusadas.');
       const target = searchParams.get('userId') || user.id;

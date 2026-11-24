@@ -57,6 +57,39 @@ test('a refusal is included in the account JSON, spreadsheet and report backups'
   assert.match(html, /&lt;motivo&gt;/);
 });
 
+test('only administrators can delete a specific refusal and its prior backup keeps the record', async t => {
+  const f = await fixture();
+  t.after(() => f.env.DB.close());
+  const entries = [];
+  for (const username of ['recepcao1', 'recepcao2']) {
+    const password = 'teste123';
+    const created = await f.request('/api/users', { name: username, username, password, role: 'refused' }, f.admin);
+    assert.equal(created.status, 201);
+    const account = await f.request('/api/auth/login', { username, password });
+    const saved = await f.request('/api/refused-orders', { os: '321', modelo: 'L3250', serie: 'XYZ', situations: ['Outro'] }, account);
+    assert.equal(saved.status, 201);
+    assert.equal(saved.data.backup.ok, true);
+    entries.push({ account, id: saved.data.id, backup: saved.data.backup.copy });
+  }
+
+  const [first, second] = entries;
+  const route = '/api/refused-orders/' + first.id;
+  assert.equal((await f.request(route, undefined, undefined, 'DELETE')).status, 401);
+  assert.equal((await f.request(route, undefined, first.account, 'DELETE')).status, 403);
+  assert.equal((await f.request(route, undefined, f.first, 'DELETE')).status, 403);
+  const results = await Promise.all([1, 2].map(() => f.request(route, undefined, f.admin, 'DELETE')));
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 404]);
+  assert.equal(results.find(result => result.status === 200).data.backup.copy.records, 1);
+  const team = await f.request('/api/refused-orders', undefined, f.admin);
+  assert.deepEqual(team.data.orders.map(order => order.id), [second.id]);
+  const personal = await f.request('/api/refused-orders', undefined, first.account);
+  assert.deepEqual(personal.data.orders, []);
+
+  const prior = await f.request('/api/backups/' + second.backup.id, undefined, f.admin);
+  const archived = prior.data.userData.find(row => row.user_id === first.account.data.user.id);
+  assert.equal(archived.payload.refusedOrders[0].id, first.id);
+});
+
 test('automatic files cover every account, including empty accounts, and can be downloaded only by admins', async () => {
   const f = await fixture();
   const record = { os: '1', modelo: 'L3250', data: '2026-11-10', status: 'remoto' };

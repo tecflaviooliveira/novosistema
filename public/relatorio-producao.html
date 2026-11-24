@@ -285,15 +285,22 @@
     .refusal-report th:nth-child(4) { width: 16%; }
     .refusal-report th:nth-child(5) { width: 15%; }
     .refusal-report th:last-child { width: 26%; }
-    .refusal-cell-label { display: none; }
-
     @media screen and (max-width: 700px) {
-      .refusal-report table { display: block; }
-      .refusal-report thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-      .refusal-report tbody { display: grid; gap: 12px; }
-      .refusal-report tbody tr { min-width: 0; display: grid; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
-      .refusal-report tbody td { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; padding: 6px 0; border: 0; font-size: 14px; }
-      .refusal-cell-label { display: block; color: var(--muted); font-weight: 600; }
+      .refusal-report th, .refusal-report td { padding-inline: 5px; }
+    }
+
+    @media screen and (max-width: 600px) {
+      .refusal-table-wrap { margin-inline: -12px; }
+      .refusal-report th, .refusal-report td { padding-inline: 3px; }
+      .refusal-report th { font-size: 10px; letter-spacing: 0; }
+      .refusal-report td { font-size: 12px; }
+      .refusal-report th:nth-child(1) { width: 15%; }
+      .refusal-report th:nth-child(2) { width: 12%; }
+      .refusal-report th:nth-child(3) { width: 18%; }
+      .refusal-report th:nth-child(4) { width: 17%; }
+      .refusal-report th:nth-child(5) { width: 13%; }
+      .refusal-report th:last-child { width: 25%; }
+      .refusal-heading-detail { display: none; }
     }
 
     .budget-report th[scope="row"] { text-align: left; font-weight: 600; padding: 9px 12px; border-bottom: 1px solid #edf1f6; }
@@ -394,19 +401,19 @@
   <section class="table-card statistics-card refusal-report" id="refusalReportSection" aria-labelledby="refusalReportHeading" hidden>
     <h2 id="refusalReportHeading">O.S. recusada no período</h2>
     <p id="refusalReportStatus" role="status">Carregando O.S. recusadas…</p>
-    <div id="refusalReportTable" hidden>
-      <table role="table" aria-labelledby="refusalReportHeading">
-        <thead role="rowgroup">
-          <tr role="row">
-            <th scope="col" role="columnheader">Data</th>
-            <th scope="col" role="columnheader">O.S.</th>
-            <th scope="col" role="columnheader">Modelo da impressora</th>
-            <th scope="col" role="columnheader">Número de série</th>
-            <th scope="col" role="columnheader" id="refusalAuthor" hidden>Registrada por</th>
-            <th scope="col" role="columnheader">Situações</th>
+    <div class="refusal-table-wrap" id="refusalReportTable" hidden>
+      <table aria-labelledby="refusalReportHeading">
+        <thead>
+          <tr>
+            <th scope="col">Data</th>
+            <th scope="col">O.S.</th>
+            <th scope="col" aria-label="Modelo da impressora">Modelo<span class="refusal-heading-detail"> da impressora</span></th>
+            <th scope="col" aria-label="Número de série"><span class="refusal-heading-detail">Número de </span>série</th>
+            <th scope="col" aria-label="Registrada por" id="refusalAuthor" hidden><span class="refusal-heading-detail">Registrada </span>por</th>
+            <th scope="col">Situações</th>
           </tr>
         </thead>
-        <tbody role="rowgroup" id="refusalReportBody"></tbody>
+        <tbody id="refusalReportBody"></tbody>
       </table>
     </div>
   </section>
@@ -470,23 +477,19 @@
     if (!refusalsLoaded) return;
     const orders = refusedOrders.filter(order => reportMatchesFilter({ key: order.data.slice(0, 7) }, year, month));
     const body = document.getElementById('refusalReportBody');
-    const labels = [...body.parentElement.tHead.rows[0].cells].filter(cell => !cell.hidden).map(cell => cell.textContent);
     body.replaceChildren();
     for (const order of orders) {
       const row = body.insertRow();
-      row.setAttribute('role', 'row');
-      const values = [formatDate(order.data), order.os, order.modelo, order.serie];
+      const date = document.createElement('time');
+      date.dateTime = order.data;
+      const formatted = formatDate(order.data);
+      const yearStart = formatted.lastIndexOf('/') + 1;
+      date.append(formatted.slice(0, yearStart), document.createElement('wbr'), formatted.slice(yearStart));
+      row.insertCell().append(date);
+      const values = [order.os, order.modelo, order.serie];
       if (teamRefusals) values.push(order.registeredBy);
       values.push(order.situations.join(', '));
-      values.forEach((value, index) => {
-        const cell = row.insertCell();
-        cell.setAttribute('role', 'cell');
-        const label = document.createElement('span');
-        label.className = 'refusal-cell-label';
-        label.setAttribute('aria-hidden', 'true');
-        label.textContent = labels[index];
-        cell.append(label, value);
-      });
+      for (const value of values) row.insertCell().textContent = value;
     }
     const hasOrders = orders.length > 0;
     document.getElementById('refusalReportTable').hidden = !hasOrders;

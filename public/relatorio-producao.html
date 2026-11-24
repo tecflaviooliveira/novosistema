@@ -281,6 +281,11 @@
     .refusal-report th, .refusal-report td { text-align: left; white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
     .refusal-report td:last-child { white-space: pre-wrap; }
     .refusal-report th:last-child { width: 26%; }
+    .budget-report { margin-top: 16px; }
+    .budget-report p { margin-bottom: 12px; color: var(--muted); font-size: 14px; }
+    .budget-report [data-state="error"] { color: #ac2839; }
+    .budget-report th[scope="row"] { text-align: left; font-weight: 600; padding: 9px 12px; border-bottom: 1px solid #edf1f6; }
+    .budget-report :is(td, thead th:not(:first-child)) { text-align: right; font-variant-numeric: tabular-nums; }
 
     #printReport { display: none; font-family: 'Segoe UI', Arial, sans-serif; color: #1f2937; }
     #printReport.is-measuring { display: block; position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; z-index: -1; }
@@ -310,6 +315,8 @@
     #printReport .refusal-report .table-card { padding: 0; border: 0; break-inside: auto; }
     #printReport .refusal-report table { min-width: 0; }
     #printReport .refusal-report td:last-child { white-space: pre-wrap; }
+    #printReport .budget-report { padding: 0; border: 0; break-inside: auto; }
+    #printReport .budget-report p { font-size: 9pt; }
 
     @media print {
       @page { size: A4 portrait; margin: 15mm 12mm; }
@@ -386,17 +393,30 @@
       </div>
     </div>
   </section>
+  <section class="table-card budget-report" id="monthlyBudgetsSection" aria-labelledby="monthlyBudgetsHeading" hidden>
+    <h2 id="monthlyBudgetsHeading">Orçamentos e aprovações por mês</h2>
+    <p>O cálculo reúne as O.S. de todos os técnicos. Cada aprovação conta no mês em que o orçamento da mesma O.S. foi cadastrado.</p>
+    <p id="monthlyBudgetsStatus" role="status">Carregando orçamentos…</p>
+    <div class="tbl-wrap" id="monthlyBudgetsTable" hidden>
+      <table aria-labelledby="monthlyBudgetsHeading">
+        <thead><tr><th scope="col">Mês</th><th scope="col">Orçamentos cadastrados</th><th scope="col">Desses, aprovados</th></tr></thead>
+        <tbody id="monthlyBudgetsBody"></tbody>
+      </table>
+    </div>
+  </section>
 </div>
 </div>
 
 <script type="module">
   import { App, refusalReportHash } from "/app.js";
+  import { renderMonthlyBudgets } from "/monthly-budgets.js";
   await App.ready();
   const isAdmin = App.user.role === 'admin';
   const teamRefusals = isAdmin && location.hash === refusalReportHash;
   const showRefusals = App.user.role === 'refused' || teamRefusals;
   const refusalSection = document.getElementById('refusalReportSection');
   const refusalStatus = document.getElementById('refusalReportStatus');
+  const monthlyBudgetsSection = document.getElementById('monthlyBudgetsSection');
   const refusalReportTitle = 'Relatório de O.S. recusadas';
   const localDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -408,6 +428,7 @@
   let tecnicoName = '';
   let refusedOrders = [];
   let refusalsLoaded = false;
+  let monthlyBudgets = null;
 
   if (isAdmin) {
     window.addEventListener('hashchange', () => {
@@ -445,7 +466,24 @@
       : 'Nenhuma O.S. recusada no período.';
   }
 
+  async function loadMonthlyBudgets() {
+    monthlyBudgetsSection.hidden = false;
+    try {
+      ({ monthlyBudgets } = await App.api('/api/users?monthlyBudgets=1'));
+    } catch {
+      const status = document.getElementById('monthlyBudgetsStatus');
+      status.dataset.state = 'error';
+      status.textContent = 'Não foi possível carregar os orçamentos e as aprovações.';
+    }
+  }
 
+  function renderStatistics(year, month) {
+    renderRefusals(year, month);
+    if (monthlyBudgets) {
+      const rows = monthlyBudgets.filter(row => reportMatchesFilter({ key: row.month }, year, month));
+      renderMonthlyBudgets(rows, 'Nenhum orçamento no período selecionado.');
+    }
+  }
 
   // ── Helpers ───────────────────────────────────────────────────────────
   function getYearMonth(record) {
@@ -1210,13 +1248,13 @@
     const period = document.createElement('p');
     heading.append(title, scope, period);
     if (showRefusals) {
-      if (!refusalsLoaded) return;
-      const report = cloneForPrint(refusalSection);
+      if (!refusalsLoaded && !monthlyBudgets) return;
       title.textContent = refusalReportTitle;
       scope.textContent = teamRefusals ? 'Toda a equipe' : App.user.name;
       period.textContent = getPeriodLabel(document.getElementById('yearFilter').value, document.getElementById('monthFilter').value);
-      report.prepend(heading);
-      output.append(report);
+      output.append(heading);
+      if (refusalsLoaded) output.append(cloneForPrint(refusalSection));
+      if (monthlyBudgets) output.append(cloneForPrint(monthlyBudgetsSection));
       return;
     }
 
@@ -1267,8 +1305,8 @@
         subtitle.textContent = 'Toda a equipe';
         subtitle.hidden = false;
       }
-      await loadRefusals();
-      if (!refusalsLoaded) return;
+      await Promise.all([loadRefusals(), teamRefusals ? loadMonthlyBudgets() : null]);
+      if (!refusalsLoaded && !monthlyBudgets) return;
       printButton.disabled = false;
     } else {
       title.textContent = '📊 Relatório de Produção';
@@ -1289,7 +1327,8 @@
     const recordYears = allRecords.map(r => getYearMonth(r)?.year).filter(Boolean);
     const reportYears = monthlyReports.map(r => Number(r.year || String(r.key || '').slice(0, 4))).filter(Boolean);
     const refusalYears = refusedOrders.map(order => Number(order.data.slice(0, 4)));
-    const years = [...new Set([...recordYears, ...reportYears, ...refusalYears])].sort();
+    const budgetYears = (monthlyBudgets || []).map(row => Number(row.month.slice(0, 4)));
+    const years = [...new Set([...recordYears, ...reportYears, ...refusalYears, ...budgetYears])].sort();
     const sel = document.getElementById('yearFilter');
     years.forEach(y => {
       const opt = document.createElement('option');
@@ -1313,7 +1352,7 @@
       monthSel.value = currentMonth;
     }
 
-    const renderReport = showRefusals ? renderRefusals : render;
+    const renderReport = showRefusals ? renderStatistics : render;
     const update = () => renderReport(sel.value, monthSel.value);
 
     showTableButton.addEventListener('click', () => {

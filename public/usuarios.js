@@ -1,5 +1,6 @@
 import { App, roleLabels } from '/app.js';
 import { getProductionRanking } from '/production-ranking.js';
+import { renderMonthlyBudgets } from '/monthly-budgets.js';
 const message = document.getElementById('usersMessage');
 function selectAdminSection() {
  const cadastros = location.hash === '#cadastros';
@@ -37,25 +38,6 @@ function renderProductionRanking(users) {
   body.append(row);
  }
  document.getElementById('productionRankingTable').hidden = !rows.length;
-}
-function renderMonthlyBudgets(monthlyBudgets) {
- const number = new Intl.NumberFormat('pt-BR');
- const date = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
- const body = document.getElementById('monthlyBudgetsBody');
- body.replaceChildren();
- for (const { month, budgets, approved } of monthlyBudgets) {
-  const row = body.insertRow();
-  const monthCell = document.createElement('th');
-  monthCell.scope = 'row';
-  monthCell.textContent = date.format(new Date(`${month}-01T00:00:00Z`));
-  row.append(monthCell);
-  row.insertCell().textContent = number.format(budgets);
-  row.insertCell().textContent = number.format(approved);
- }
- document.getElementById('monthlyBudgetsTable').hidden = !monthlyBudgets.length;
- const status = document.getElementById('monthlyBudgetsStatus');
- status.textContent = monthlyBudgets.length ? '' : 'Nenhum orçamento cadastrado pela equipe.';
- status.hidden = monthlyBudgets.length > 0;
 }
 async function load() {
  const { users, monthlyBudgets } = await App.api('/api/users?monthlyBudgets=1');

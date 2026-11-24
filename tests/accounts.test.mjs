@@ -63,7 +63,7 @@ test('refusal users can register and read only their refusals, and administrator
   const refusal = { os: '  0007-a  ', modelo: 'L3250', serie: 'ABC123', motivo: '  Reparo recusado  ', situations: [situations[0], 'Outro'] };
 
   assert.equal((await f.request(route)).status, 401);
-  for (const denied of ['/api/data', '/api/data?userId=all', '/api/os-lookup?os=0007-a', '/api/users', '/api/backups']) {
+  for (const denied of ['/api/data', '/api/data?userId=all', '/api/os-lookup?os=0007-a', '/api/users', '/api/users?monthlyBudgets=1', '/api/backups']) {
     assert.equal((await f.request(denied, undefined, first.cookie)).status, 403);
   }
   const production = { records: [{ os: '0007-A', modelo: 'L3250', status: 'orcamento', data: '2026-11-24' }], archivedRecords: [], revision: 0 };

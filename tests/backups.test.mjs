@@ -32,6 +32,31 @@ async function fixture() {
   return { env, request, admin, first, second };
 }
 
+test('a refusal is included in the account JSON, spreadsheet and report backups', async t => {
+  const f = await fixture();
+  t.after(() => f.env.DB.close());
+  const credentials = { name: 'Recepção', username: 'recepcao', password: 'teste123', role: 'refused' };
+  const created = await f.request('/api/users', credentials, f.admin);
+  assert.equal(created.status, 201);
+  const account = await f.request('/api/auth/login', { username: credentials.username, password: credentials.password });
+  const saved = await f.request('/api/refused-orders', { os: '321', modelo: 'L3250', serie: 'XYZ', motivo: '<motivo>', situations: ['Outro'] }, account);
+  assert.equal(saved.status, 201);
+  assert.equal(saved.data.backup.ok, true);
+  const { id, records } = saved.data.backup.copy;
+  assert.equal(records, 1);
+  const json = await f.request('/api/backups/' + id, undefined, f.admin);
+  const data = json.data.userData.find(row => row.user_id === created.data.user.id).payload;
+  assert.equal(data.refusedOrders[0].motivo, '<motivo>');
+  assert.equal(data.records.length, 0);
+  const files = await listBackupFiles(f.env, id);
+  const accountFiles = files.files.filter(file => file.userId === created.data.user.id);
+  assert.equal(accountFiles.length, 2);
+  const csv = await (await downloadBackupFile(f.env, accountFiles.find(file => file.category === 'planilha').id)).text();
+  const html = await (await downloadBackupFile(f.env, accountFiles.find(file => file.category === 'relatorio').id)).text();
+  assert.match(csv, /"Recusada";"";"";"<motivo>";"Outro"/);
+  assert.match(html, /&lt;motivo&gt;/);
+});
+
 test('automatic files cover every account, including empty accounts, and can be downloaded only by admins', async () => {
   const f = await fixture();
   const record = { os: '1', modelo: 'L3250', data: '2026-11-10', status: 'remoto' };

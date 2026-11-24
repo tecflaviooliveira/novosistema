@@ -30,12 +30,14 @@ export async function createBackup(env, kind = 'automatic') {
   if (!env.BUCKET) backupFail('O armazenamento de backups não está disponível.');
   if (!['automatic', 'daily', 'manual'].includes(kind)) backupFail('Tipo de backup inválido.');
   // D1 executes this read batch in one transaction, keeping accounts and production consistent.
-  const [users, production, pending] = await env.DB.batch([
+  const [users, production, pending, refused] = await env.DB.batch([
     env.DB.prepare('SELECT id, username, name, password_hash, role, active, created_at FROM users ORDER BY id'),
     env.DB.prepare('SELECT user_id, payload, revision, updated_at FROM user_data ORDER BY user_id'),
-    env.DB.prepare('SELECT id, payload FROM initial_import ORDER BY id')
+    env.DB.prepare('SELECT id, payload FROM initial_import ORDER BY id'),
+    env.DB.prepare('SELECT id, user_id, os, modelo, serie, motivo, situations, created_at AS createdAt FROM refused_orders ORDER BY user_id, created_at, id')
   ]);
-  const state = { users: users.results, userData: production.results, initialImport: pending.results };
+  const state = { users: users.results, userData: production.results, initialImport: pending.results,
+    ...(refused.results.length ? { refusedOrders: refused.results } : {}) };
   if (state.users.length !== state.userData.length || state.users.some(u => !state.userData.some(d => d.user_id === u.id))) backupFail('Não foi possível confirmar os dados de todas as contas.');
   const stateHash = await backupHash(JSON.stringify(state));
   const date = new Date();
@@ -52,11 +54,20 @@ export async function createBackup(env, kind = 'automatic') {
     // Keep the previous copy and allow a repaired copy to take over this slot.
     await env.DB.prepare('UPDATE backups SET slot = ? WHERE id = ?').bind('superseded-' + existing.id, existing.id).run();
   }
-  const userData = state.userData.map(row => ({ ...row, payload: JSON.parse(row.payload) }));
+  const refusedByUser = new Map();
+  for (const { user_id, ...order } of refused.results) {
+    if (!refusedByUser.has(user_id)) refusedByUser.set(user_id, []);
+    refusedByUser.get(user_id).push({ ...order, situations: JSON.parse(order.situations) });
+  }
+  const userData = state.userData.map(row => {
+    const payload = JSON.parse(row.payload);
+    if (refusedByUser.has(row.user_id)) payload.refusedOrders = refusedByUser.get(row.user_id);
+    return { ...row, payload };
+  });
   const initialImport = state.initialImport.map(row => ({ ...row, payload: JSON.parse(row.payload) }));
   const recordCount = userData.reduce((total, row) => {
     const keys = new Set([...(row.payload.archivedRecords || []), ...(row.payload.records || [])].map(r => String(r.os || '').trim().toUpperCase() + '|' + (r.status || 'orcamento')));
-    return total + keys.size;
+    return total + keys.size + (row.payload.refusedOrders?.length || 0);
   }, 0);
   const id = crypto.randomUUID();
   const createdAt = date.toISOString();

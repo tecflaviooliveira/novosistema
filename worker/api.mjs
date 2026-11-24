@@ -2,6 +2,16 @@ import { backupBeforeChange, backupAfterChange, createBackup, listBackups, downl
 const COOKIE = 'producao_session';
 const SESSION_SECONDS = 60 * 60 * 12;
 const MAX_BODY = 1500000;
+const USER_ROLES = ['admin', 'user', 'refused'];
+const REFUSAL_SITUATIONS = [
+  'Orçamento não aprovado',
+  'Cliente desistiu do reparo',
+  'Sem retorno do cliente',
+  'Peça indisponível',
+  'Equipamento sem condições de reparo',
+  'Cliente optou por trocar o equipamento',
+  'Outro'
+];
 const enc = new TextEncoder();
 const now = () => new Date().toISOString();
 const emptyData = name => ({ records: [], archivedRecords: [], monthlyReports: [], tecnico: name });
@@ -38,6 +48,51 @@ async function bodyOf(request) {
   const text = await request.text();
   if (enc.encode(text).length > MAX_BODY) fail(413, 'Dados excedem o limite permitido.');
   try { const data = JSON.parse(text); if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error(); return data; } catch { fail(400, 'JSON inválido.'); }
+}
+async function handleRefusedOrders(request, env, user) {
+  const { DB: db } = env;
+  if (request.method === 'GET') {
+    if (!['admin', 'refused'].includes(user.role)) fail(403, 'Este perfil não tem acesso ao relatório de O.S. recusadas.');
+    if (new URL(request.url).searchParams.get('options') === '1') return json({ situations: REFUSAL_SITUATIONS });
+    const query = `SELECT r.id, r.os, r.modelo, r.serie, r.motivo, r.situations,
+      r.created_at AS createdAt, u.name AS registeredBy
+      FROM refused_orders r JOIN users u ON u.id = r.user_id`;
+    const order = ' ORDER BY r.created_at DESC, r.id';
+    const statement = user.role === 'admin' ? db.prepare(query + order)
+      : db.prepare(query + ' WHERE r.user_id = ?' + order).bind(user.id);
+    const { results } = await statement.all();
+    return json({ orders: results.map(row => ({ ...row, situations: JSON.parse(row.situations) })) });
+  }
+  if (request.method !== 'POST') fail(405, 'Método inválido.');
+  if (user.role !== 'refused') fail(403, 'O cadastro de O.S. recusadas exige o perfil Cadastro de recusadas.');
+
+  const body = await bodyOf(request);
+  const requiredText = (key, label, limit) => {
+    const value = typeof body[key] === 'string' ? body[key].trim() : '';
+    if (!value || value.length > limit) fail(400, `Informe ${label} com até ${limit} caracteres.`);
+    return value;
+  };
+  const os = requiredText('os', 'o número da O.S.', 200).toUpperCase();
+  const modelo = requiredText('modelo', 'o modelo da impressora', 200);
+  const serie = requiredText('serie', 'o número de série', 200);
+  const motivo = requiredText('motivo', 'o motivo da recusa', 1000);
+  if (!Array.isArray(body.situations) || !body.situations.length || body.situations.length > REFUSAL_SITUATIONS.length ||
+      body.situations.some(situation => !REFUSAL_SITUATIONS.includes(situation))) {
+    fail(400, 'Marque pelo menos uma situação de recusa válida.');
+  }
+  const situations = REFUSAL_SITUATIONS.filter(situation => body.situations.includes(situation));
+  const id = crypto.randomUUID();
+  await backupBeforeChange(env);
+  const createdAt = now();
+  const result = await db.prepare(`INSERT INTO refused_orders (id, user_id, os, modelo, serie, motivo, situations, created_at)
+    SELECT ?, id, ?, ?, ?, ?, ?, ? FROM users WHERE id = ? AND role = 'refused' AND active = 1
+    ON CONFLICT(user_id, os) DO NOTHING`).bind(id, os, modelo, serie, motivo, JSON.stringify(situations), createdAt, user.id).run();
+  if (result.meta.changes !== 1) {
+    const activeUser = await db.prepare("SELECT id FROM users WHERE id = ? AND role = 'refused' AND active = 1").bind(user.id).first();
+    if (!activeUser) fail(403, 'Seu perfil não tem mais permissão para cadastrar O.S. recusadas.');
+    fail(409, 'Esta O.S. já foi cadastrada como recusada nesta conta.');
+  }
+  return json({ ok: true, id, backup: await backupAfterChange(env) }, 201);
 }
 function normalizeData(input, name) {
   if (!Array.isArray(input.records) || !Array.isArray(input.archivedRecords)) fail(400, 'Registros e arquivo devem ser listas.');
@@ -146,7 +201,8 @@ async function saveProduction(request, env, user) {
   const addedKeys = new Set(data.archivedRecords.filter(record => normalizeOSNumber(record.os)).map(keyFor)
     .filter(key => !previousKeys.has(key)));
 
-  const update = 'UPDATE user_data SET payload = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND revision = ?';
+  const update = `UPDATE user_data SET payload = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND revision = ?
+    AND EXISTS (SELECT 1 FROM users WHERE id = user_data.user_id AND role = 'user' AND active = 1)`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const peers = addedKeys.size ? await readOtherProduction(db, user.id) : null;
     const matches = peers ? findOtherOrders(peers, (_os, key) => addedKeys.has(key)) : [];
@@ -162,6 +218,8 @@ async function saveProduction(request, env, user) {
     if ((await write.run()).meta.changes === 1) {
       return json({ ok: true, revision: body.revision + 1, backup: await backupAfterChange(env) });
     }
+    const activeUser = await db.prepare("SELECT id FROM users WHERE id = ? AND role = 'user' AND active = 1").bind(user.id).first();
+    if (!activeUser) fail(403, 'Seu perfil não tem mais permissão para cadastrar O.S. de produção.');
     if (!peers || (await ownData.first())?.revision !== body.revision) fail(409, stale);
   }
   fail(503, 'A produção da equipe está sendo atualizada. Tente salvar novamente.');
@@ -243,7 +301,7 @@ export async function handleApi(request, env) {
       const user = await db.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
       const stored = user?.password_hash || `pbkdf2-sha256$100000$${'0'.repeat(64)}$${'0'.repeat(64)}`;
       const calculated = await passwordHash(password, stored.split('$')[2]);
-      if (!user || !user.active || !equal(calculated, stored)) fail(401, 'Técnico ou senha incorretos.');
+      if (!user || !user.active || !equal(calculated, stored)) fail(401, 'Login ou senha incorretos.');
       await db.prepare('DELETE FROM login_attempts WHERE key = ?').bind('login:' + username).run();
       return startSession(request, db, user, 200, await backupAfterChange(env));
     }
@@ -283,7 +341,9 @@ export async function handleApi(request, env) {
       const rows = await readOtherProduction(db, user.id);
       return json({ matches: findOtherOrders(rows, number => number === os) });
     }
+    if (pathname === '/api/refused-orders') return await handleRefusedOrders(request, env, user);
     if (pathname === '/api/data') {
+      if (user.role === 'refused') fail(403, 'Este perfil tem acesso ao cadastro e ao relatório de O.S. recusadas.');
       const target = searchParams.get('userId') || user.id;
       if (target !== user.id && user.role !== 'admin') fail(403, 'Você só pode acessar a sua produção.');
       if (target === 'all' && request.method === 'GET' && user.role === 'admin') {
@@ -322,10 +382,11 @@ export async function handleApi(request, env) {
       if (pathname === '/api/users' && request.method === 'GET') {
         const rows = await db.prepare(`SELECT u.id, u.username, u.name, u.role, u.active,
           COALESCE(json_array_length(d.payload, '$.archivedRecords'), 0) AS total,
+          (SELECT COUNT(*) FROM refused_orders r WHERE r.user_id = u.id) AS refusedTotal,
           ROUND(COALESCE((SELECT SUM(COALESCE(json_extract(m.value, '$.taxaTotal'), 0) + COALESCE(json_extract(m.value, '$.aprovadaTotal'), 0))
             FROM json_each(d.payload, '$.monthlyReports') m), 0), 2) AS totalValue
           FROM users u LEFT JOIN user_data d ON d.user_id = u.id ORDER BY u.name`).all();
-        const users = rows.results.map(u => ({ ...publicUser(u), total: u.total, totalValue: u.totalValue }));
+        const users = rows.results.map(u => ({ ...publicUser(u), total: u.total, totalValue: u.totalValue, refusedTotal: u.refusedTotal }));
         if (searchParams.get('monthlyBudgets') === '1') {
           return json({ users, monthlyBudgets: await readMonthlyBudgets(db) });
         }
@@ -333,7 +394,7 @@ export async function handleApi(request, env) {
       }
       if (pathname === '/api/users' && request.method === 'POST') {
         const body = await bodyOf(request), c = credentials(body), role = body.role;
-        if (!['admin', 'user'].includes(role)) fail(400, 'Perfil inválido.');
+        if (!USER_ROLES.includes(role)) fail(400, 'Perfil inválido.');
         const id = crypto.randomUUID(), date = now();
         await backupBeforeChange(env);
         try {
@@ -347,11 +408,11 @@ export async function handleApi(request, env) {
       if (pathname.startsWith('/api/users/') && request.method === 'PATCH') {
         const id = decodeURIComponent(pathname.slice('/api/users/'.length)), body = await bodyOf(request);
         const target = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
-        if (!target) fail(404, 'Técnico não encontrado.');
+        if (!target) fail(404, 'Usuário não encontrado.');
         // Administrators cannot remove their own administrative access.
         if (id === user.id && (body.active === false || (body.role && body.role !== 'admin'))) fail(400, 'Você não pode desativar ou retirar o perfil de administrador da própria conta.');
         const role = body.role ?? target.role, active = body.active === undefined ? target.active : Number(body.active === true);
-        if (!['admin', 'user'].includes(role)) fail(400, 'Perfil inválido.');
+        if (!USER_ROLES.includes(role)) fail(400, 'Perfil inválido.');
         const hash = body.password === undefined ? target.password_hash : await passwordHash(credentials({ ...target, password: body.password }).password);
         await backupBeforeChange(env);
         await db.batch([

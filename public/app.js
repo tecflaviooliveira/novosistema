@@ -1,3 +1,5 @@
+export const roleLabels = { admin: 'Administrador', user: 'Técnico', refused: 'Cadastro de recusadas' };
+
 export const App = {
   sessionKey: 'producao-tab-session',
   user: null,
@@ -32,29 +34,48 @@ export const App = {
   status(message, error = false) {
     if (this.backupWarning && !error) { message += ' ' + this.backupWarning; error = true; }
     let el = document.getElementById('cloudStatus');
-    if (!el) { el = document.createElement('div'); el.id = 'cloudStatus'; el.className = 'cloud-status'; el.setAttribute('role', 'status'); document.querySelector('.account-bar')?.after(el); }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'cloudStatus'; el.className = 'cloud-status'; el.setAttribute('role', 'status');
+      const bar = document.querySelector('.account-bar');
+      if (bar) bar.after(el);
+      else document.body.prepend(el);
+    }
     el.textContent = message; el.dataset.state = error ? 'error' : 'ok';
   },
   async ready() {
     this.user = (await this.api('/api/auth/me')).user;
-    if (this.user.role === 'admin' && location.pathname === '/controle-producao.html') {
+    if (this.user.role !== 'user' && location.pathname === '/controle-producao.html') {
       location.replace('/painel.html');
       throw new Error('O cadastro de O.S é exclusivo dos técnicos de produção.');
     }
+    if (this.user.role !== 'refused' && location.pathname === '/os-recusadas.html') {
+      location.replace('/painel.html');
+      throw new Error('O cadastro de recusadas exige um perfil próprio.');
+    }
     document.querySelectorAll('[data-production-only]').forEach(el => { el.hidden = this.user.role !== 'user'; });
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = this.user.role !== 'admin'; });
+    document.querySelectorAll('[data-refused-only]').forEach(el => { el.hidden = this.user.role !== 'refused'; });
     const bar = document.createElement('nav'); bar.className = 'account-bar'; bar.setAttribute('aria-label', 'Conta e navegação');
-    const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${this.user.role === 'admin' ? 'Administrador' : 'Técnico'}`; bar.append(name);
-    for (const [label, href] of [['Início', '/painel.html'], ...(this.user.role === 'admin' ? [['Cadastros', '/usuarios.html#cadastros']] : [])]) {
+    const name = document.createElement('strong'); name.textContent = `${this.user.name} · ${roleLabels[this.user.role]}`; bar.append(name);
+    const links = [['Início', '/painel.html']];
+    if (this.user.role === 'admin') links.push(['Cadastros', '/usuarios.html#cadastros']);
+    if (this.user.role === 'refused') links.push(['Cadastrar recusada', '/os-recusadas.html'], ['Relatório', '/relatorio-producao.html']);
+    for (const [label, href] of links) {
       const a = document.createElement('a'); a.textContent = label; a.href = href;
       if (href.startsWith('/usuarios.html#')) a.dataset.adminView = href.split('#')[1];
+      else if (href === location.pathname) a.setAttribute('aria-current', 'page');
       bar.append(a);
     }
     const logout = document.createElement('button'); logout.textContent = 'Sair'; logout.type = 'button'; logout.onclick = async () => {
       if (this.pendingSave && !await this.pendingSave()) return;
       try { await this.api('/api/auth/logout', { method: 'POST', body: '{}' }); this.clearSession(); for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.endsWith(':' + this.user.id)) localStorage.removeItem(k); } location.replace('/login.html'); } catch (e) { this.status(e.message, true); }
     }; bar.append(logout); document.body.prepend(bar);
-    this.status(this.user.role === 'admin' ? 'Conectado à nuvem. Administração e consulta da produção da equipe.' : 'Conectado à nuvem. Produção vinculada à sua conta.');
+    const connectionMessages = {
+      admin: 'Conectado à nuvem. Administração e consulta da produção da equipe.',
+      user: 'Conectado à nuvem. Produção vinculada à sua conta.',
+      refused: 'Conectado à nuvem. Cadastro de O.S. recusadas.'
+    };
+    this.status(connectionMessages[this.user.role]);
     window.addEventListener('beforeunload', e => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
     window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
     if (location.pathname.includes('relatorio-producao')) await this.reportScope();

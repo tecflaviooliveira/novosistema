@@ -274,6 +274,14 @@
 
     #appContent { display: none; }
 
+    .refusal-report .table-card { margin-top: 16px; }
+    .refusal-report [role="status"] { margin-bottom: 12px; color: var(--muted); }
+    .refusal-report [data-state="error"] { color: #ac2839; }
+    .refusal-report table { min-width: 660px; }
+    .refusal-report th, .refusal-report td { text-align: left; white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
+    .refusal-report td:last-child { white-space: pre-wrap; }
+    .refusal-report th:last-child { width: 26%; }
+
     #printReport { display: none; font-family: 'Segoe UI', Arial, sans-serif; color: #1f2937; }
     #printReport.is-measuring { display: block; position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; z-index: -1; }
     .report-print-sheet { position: relative; width: 186mm; height: 265mm; overflow: hidden; background: #fff; break-after: page; page-break-after: always; }
@@ -299,6 +307,9 @@
     #printReport .models-table th:last-child, #printReport .models-table td:last-child { width: 28mm; }
     #printReport .report-print-content.is-dense th, #printReport .report-print-content.is-dense td { padding-top: .6mm; padding-bottom: .6mm; line-height: 1.05; }
     .report-print-footer { position: absolute; bottom: 0; left: 0; width: 100%; height: 6mm; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #d8dee8; font-size: 8pt; color: #64748b; }
+    #printReport .refusal-report .table-card { padding: 0; border: 0; break-inside: auto; }
+    #printReport .refusal-report table { min-width: 0; }
+    #printReport .refusal-report td:last-child { white-space: pre-wrap; }
 
     @media print {
       @page { size: A4 portrait; margin: 15mm 12mm; }
@@ -324,7 +335,7 @@
 <div class="report-page">
 <header>
   <div class="header-left">
-    <h1>📊 Relatório de Produção</h1>
+    <h1 id="reportTitle">📊 Relatório de Produção</h1>
     <p id="headerSub" hidden>Carregando dados...</p>
   </div>
 </header>
@@ -407,23 +418,74 @@
     </div>
 
   </div><!-- /appContent -->
+
+  <section id="recusadas" class="refusal-report" aria-labelledby="refusalsHeading" hidden>
+    <div class="table-card">
+      <h2 id="refusalsHeading">O.S. recusadas</h2>
+      <p id="refusalReportStatus" role="status">Carregando O.S. recusadas…</p>
+      <div class="tbl-wrap" id="refusalReportTable" hidden>
+        <table aria-labelledby="refusalsHeading">
+          <thead><tr><th scope="col">Cadastro</th><th scope="col">O.S.</th><th scope="col">Modelo da impressora</th><th scope="col">Número de série</th><th scope="col" id="refusalAuthor" hidden>Registrada por</th><th scope="col">Situações</th><th scope="col">Motivo</th></tr></thead>
+          <tbody id="refusalReportBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </div>
 </div>
 
 <script type="module">
   import { App } from "/app.js";
   await App.ready();
-  const STORAGE_KEY = App.scope('controle-producao-registros');
-  const DATA_API = App.dataUrl();
+  const refusalsOnly = App.user.role === 'refused';
+  const teamRefusals = App.user.role === 'admin';
+  const refusalSection = document.getElementById('recusadas');
+  const refusalStatus = document.getElementById('refusalReportStatus');
+  const localDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+  });
   const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   const MESES_FULL = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
   let allRecords = [];
   let monthlyReports = [];
   let tecnicoName = '';
+  let refusedOrders = [];
+  let refusalsLoaded = false;
 
   // ── Load ─────────────────────────────────────────────────────────────
   async function loadData() { return App.loadData(); }
+
+  async function loadRefusals() {
+    if (teamRefusals) document.getElementById('refusalsHeading').textContent = 'O.S. recusadas da equipe';
+    document.getElementById('refusalAuthor').hidden = !teamRefusals;
+    refusalSection.hidden = false;
+    try {
+      const { orders } = await App.api('/api/refused-orders');
+      refusedOrders = orders.map(order => ({ ...order, data: localDate.format(new Date(order.createdAt)) }));
+      refusalsLoaded = true;
+    } catch (error) {
+      refusalStatus.dataset.state = 'error';
+      refusalStatus.textContent = 'Não foi possível carregar as O.S. recusadas. ' + error.message;
+    }
+  }
+
+  function renderRefusals(year, month) {
+    if (!refusalsLoaded) return;
+    const orders = refusedOrders.filter(order => reportMatchesFilter({ key: order.data.slice(0, 7) }, year, month));
+    const body = document.getElementById('refusalReportBody');
+    body.replaceChildren();
+    for (const order of orders) {
+      const row = body.insertRow();
+      const values = [formatDate(order.data), order.os, order.modelo, order.serie];
+      if (teamRefusals) values.push(order.registeredBy);
+      for (const value of [...values, order.situations.join(', '), order.motivo]) row.insertCell().textContent = value;
+    }
+    document.getElementById('refusalReportTable').hidden = !orders.length;
+    refusalStatus.textContent = orders.length
+      ? `${orders.length} ${orders.length === 1 ? 'O.S. recusada' : 'O.S. recusadas'} no período.`
+      : 'Nenhuma O.S. recusada no período.';
+  }
 
 
 
@@ -547,7 +609,8 @@
       return `${MESES_FULL[Number(monthFilter)]} / ${yearFilter}`;
     }
     if (yearFilter !== 'all') return String(yearFilter);
-    return 'todos os meses';
+    if (monthFilter !== 'all') return MESES_FULL[Number(monthFilter)] + ' de todos os anos';
+    return 'Todos os meses';
   }
 
   function openRecordsTable(records, periodLabel) {
@@ -1247,7 +1310,7 @@
     if (!output) { output = document.createElement('div'); output.id = 'printReport'; document.body.append(output); }
     output.replaceChildren();
     const hasData = document.getElementById('appContent').style.display === 'block';
-    const groups = hasData
+    const groups = refusalsOnly ? [] : hasData
       ? [[document.querySelector('.summary-card'), document.querySelector('[aria-labelledby="modelsHeading"]')], [document.getElementById('summaryBody').closest('.table-card'), document.getElementById('comparativoBody').closest('.table-card')]]
       : [[document.getElementById('emptyState')]];
     groups.forEach((cards, index) => {
@@ -1267,9 +1330,25 @@
       });
       const footer = document.createElement('div'); footer.className = 'report-print-footer';
       const label = document.createElement('span'); label.textContent = 'Controle de Produção';
-      const number = document.createElement('span'); number.textContent = `Página ${index + 1} de ${groups.length}`;
+      const number = document.createElement('span'); number.textContent = `${refusalsLoaded ? 'Produção' : 'Página'} ${index + 1} de ${groups.length}`;
       footer.append(label, number); page.append(content, footer); output.append(page);
     });
+    if (refusalsLoaded) {
+      const appendix = refusalSection.cloneNode(true);
+      appendix.removeAttribute('id');
+      appendix.removeAttribute('aria-labelledby');
+      appendix.querySelectorAll('[id], [aria-labelledby]').forEach(node => { node.removeAttribute('id'); node.removeAttribute('aria-labelledby'); });
+      const heading = document.createElement('div'); heading.className = 'report-print-heading';
+      const title = document.createElement('h1'); title.textContent = refusalsOnly ? 'Relatório de O.S. recusadas' : 'Relatório de produção';
+      const period = document.createElement('p');
+      period.textContent = getPeriodLabel(document.getElementById('yearFilter').value, document.getElementById('monthFilter').value);
+      heading.append(title, period); appendix.prepend(heading);
+      if (refusalsOnly) {
+        const owner = document.createElement('p'); owner.textContent = tecnicoName;
+        period.before(owner);
+      }
+      output.append(appendix);
+    }
     output.classList.add('is-measuring');
     try {
       output.querySelectorAll('.report-print-sheet').forEach(page => {
@@ -1297,23 +1376,34 @@
 
   // ── Init ───────────────────────────────────────────────────────────────
   async function init() {
-    const data = await loadData();
-    allRecords = mergeDetailedRecords(data.archivedRecords, data.records);
-    monthlyReports = data.monthlyReports;
-    tecnicoName = data.owner?.name || data.tecnico || App.user.name;
-    document.getElementById('printReportButton').disabled = false;
-
-    if (!allRecords.length && !monthlyReports.length) {
-      document.getElementById('emptyState').style.display = 'block';
-      return;
+    const showTableButton = document.getElementById('showTableButton');
+    if (refusalsOnly) {
+      document.title = 'Relatório de O.S. recusadas';
+      document.getElementById('reportTitle').textContent = document.title;
+      showTableButton.hidden = true;
     }
+    const [data] = await Promise.all([refusalsOnly ? null : loadData(),
+      (refusalsOnly || teamRefusals) ? loadRefusals() : null]);
+    if (data) {
+      allRecords = mergeDetailedRecords(data.archivedRecords, data.records);
+      monthlyReports = data.monthlyReports;
+    }
+    tecnicoName = data?.owner?.name || data?.tecnico || App.user.name;
+    document.getElementById('printReportButton').disabled = refusalsOnly && !refusalsLoaded;
 
-    document.getElementById('appContent').style.display = 'block';
+    const hasProduction = !refusalsOnly && (allRecords.length > 0 || monthlyReports.length > 0);
+    if (teamRefusals && !hasProduction) showTableButton.hidden = true;
+    if (!hasProduction && !refusalsOnly) {
+      document.getElementById('emptyState').style.display = 'block';
+    }
+    if (hasProduction) document.getElementById('appContent').style.display = 'block';
+    if (!hasProduction && !refusalsLoaded) return;
 
     // Populate year filter
     const recordYears = allRecords.map(r => getYearMonth(r)?.year).filter(Boolean);
     const reportYears = monthlyReports.map(r => Number(r.year || String(r.key || '').slice(0, 4))).filter(Boolean);
-    const years = [...new Set([...recordYears, ...reportYears])].sort();
+    const refusalYears = refusedOrders.map(order => Number(order.data.slice(0, 4)));
+    const years = [...new Set([...recordYears, ...reportYears, ...refusalYears])].sort();
     const sel = document.getElementById('yearFilter');
     years.forEach(y => {
       const opt = document.createElement('option');
@@ -1330,16 +1420,17 @@
       monthSel.appendChild(opt);
     });
 
-    const today = new Date();
-    const currentYear = String(today.getFullYear());
-    const currentMonth = String(today.getMonth());
+    const [currentYear, month] = localDate.format(new Date()).split('-');
+    const currentMonth = String(Number(month) - 1);
     if ([...sel.options].some(option => option.value === currentYear)) {
       sel.value = currentYear;
       monthSel.value = currentMonth;
     }
 
-    const showTableButton = document.getElementById('showTableButton');
-    const update = () => render(sel.value, monthSel.value);
+    const update = () => {
+      if (hasProduction) render(sel.value, monthSel.value);
+      renderRefusals(sel.value, monthSel.value);
+    };
 
     showTableButton.addEventListener('click', () => {
       const records = getFiltered(sel.value, monthSel.value);
@@ -1349,6 +1440,7 @@
     sel.addEventListener('change', update);
     monthSel.addEventListener('change', update);
     update();
+    if (!refusalSection.hidden && location.hash === '#recusadas') refusalSection.scrollIntoView();
   }
 
   init().catch(error => App.status('Não foi possível carregar o relatório: ' + error.message, true));

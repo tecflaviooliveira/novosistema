@@ -7,3 +7,11 @@
 
 .users.monthly-budgets th[scope="row"]{font-size:14px;font-weight:600;letter-spacing:normal;text-transform:none;color:var(--ink)}
 .users.monthly-budgets th:not(:first-child),.users.monthly-budgets td{text-align:right}
+
+#refusalForm textarea { font: inherit; color: var(--ink); width: 100%; padding: 11px; border: 1px solid #b7c8d0; border-radius: 7px; resize: vertical; }
+#refusalForm textarea:focus, .refusal-options input:focus-visible { outline: 3px solid #b9dfd7; outline-offset: 1px; }
+.refusal-options { margin: 0 0 20px; padding: 12px 16px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.refusal-options legend { font-weight: 600; padding: 0 5px; }
+.refusal-options p { margin: 0 0 14px; }
+.refusal-options label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.refusal-options input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--accent); }

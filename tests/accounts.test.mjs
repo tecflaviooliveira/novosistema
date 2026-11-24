@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pbkdf2Sync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { handleApi } from '../worker/api.mjs';
 import { localDatabase } from '../scripts/sqlite.mjs';
 import { createHandler } from '../worker/router.mjs';
@@ -18,6 +20,81 @@ function fixture() {
   const setup = async () => { const result = await request('/api/auth/setup', { token: env.BOOTSTRAP_TOKEN, name: 'Flávio', username: 'flavio', password }); assert.equal(result.status, 201); return result; };
   return { env, request, setup };
 }
+
+test('the refusal migration preserves accounts, sessions and production revisions', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('PRAGMA foreign_keys = ON');
+    const migrate = name => {
+      const sql = readFileSync(new URL(`../drizzle/${name}.sql`, import.meta.url), 'utf8');
+      db.exec('BEGIN');
+      for (const statement of sql.split('--> statement-breakpoint')) db.exec(statement);
+      db.exec('COMMIT');
+    };
+    for (const name of ['0000_users', '0001_backups', '0002_backup_files']) migrate(name);
+    db.exec(`INSERT INTO users VALUES ('existing', 'login', 'Técnico', 'hash', 'user', 1, '2026-11-12');
+      INSERT INTO user_data VALUES ('existing', '{"records":[{"os":"123"}]}', 7, '2026-11-13');
+      INSERT INTO sessions VALUES ('session', 'existing', 9999999999999);`);
+    migrate('0003_refused_orders');
+    assert.equal(db.prepare("SELECT password_hash FROM users WHERE id = 'existing'").get().password_hash, 'hash');
+    assert.equal(db.prepare("SELECT user_id FROM sessions WHERE token_hash = 'session'").get().user_id, 'existing');
+    const data = db.prepare("SELECT revision, payload FROM user_data WHERE user_id = 'existing'").get();
+    assert.equal(data.revision, 7);
+    assert.equal(JSON.parse(data.payload).records[0].os, '123');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.throws(() => db.exec("INSERT INTO sessions VALUES ('invalid', 'missing', 1)"), /FOREIGN KEY/);
+  } finally { db.close(); }
+});
+
+test('refusal users can register and read only their refusals, and administrators see all', async t => {
+  const f = fixture(), admin = await f.setup();
+  t.after(() => f.env.DB.close());
+  const route = '/api/refused-orders';
+  const create = async (username, role) => {
+    const created = await f.request('/api/users', { name: username, username, password, role }, admin.cookie);
+    assert.equal(created.status, 201);
+    assert.equal(created.data.user.role, role);
+    return f.request('/api/auth/login', { username, password });
+  };
+  const first = await create('recepcao1', 'refused');
+  const second = await create('recepcao2', 'refused');
+  const technician = await create('tecnico', 'user');
+  const { situations } = (await f.request(route + '?options=1', undefined, first.cookie)).data;
+  const refusal = { os: '  0007-a  ', modelo: 'L3250', serie: 'ABC123', motivo: '  Reparo recusado  ', situations: situations.slice(0, 2) };
+
+  assert.equal((await f.request(route)).status, 401);
+  for (const denied of ['/api/data', '/api/data?userId=all', '/api/os-lookup?os=0007-a', '/api/users', '/api/backups']) {
+    assert.equal((await f.request(denied, undefined, first.cookie)).status, 403);
+  }
+  const production = { records: [{ os: '0007-A', modelo: 'L3250', status: 'orcamento', data: '2026-11-24' }], archivedRecords: [], revision: 0 };
+  assert.equal((await f.request('/api/data', production, first.cookie)).status, 403);
+  assert.equal((await f.request(route, undefined, technician.cookie)).status, 403);
+  assert.equal((await f.request(route, refusal, technician.cookie)).status, 403);
+  assert.equal((await f.request(route, refusal, admin.cookie)).status, 403);
+  assert.equal((await f.request(route, { ...refusal, motivo: ' ' }, first.cookie)).status, 400);
+  assert.equal((await f.request(route, { ...refusal, situations: [] }, first.cookie)).status, 400);
+  assert.equal((await f.request(route, { ...refusal, situations: ['Inválida'] }, first.cookie)).status, 400);
+  const concurrent = await Promise.all([1, 2].map(() => f.request(route, refusal, first.cookie)));
+  assert.deepEqual(concurrent.map(result => result.status).sort(), [201, 409]);
+  assert.equal((await f.request(route, { ...refusal, os: '8' }, second.cookie)).status, 201);
+  assert.equal((await f.request('/api/data', production, technician.cookie)).status, 200);
+
+  const own = (await f.request(route + '?userId=all', undefined, first.cookie)).data.orders;
+  assert.equal(own.length, 1);
+  assert.equal(own[0].os, '0007-A');
+  assert.equal(own[0].motivo, 'Reparo recusado');
+  assert.deepEqual(own[0].situations, refusal.situations);
+  const team = (await f.request(route, undefined, admin.cookie)).data.orders;
+  assert.deepEqual(team.map(order => order.registeredBy).sort(), ['recepcao1', 'recepcao2']);
+  const teamProduction = (await f.request('/api/data?userId=all', undefined, admin.cookie)).data;
+  assert.equal(teamProduction.archivedRecords.length, 1);
+  assert.equal(teamProduction.monthlyReports[0].total, 1);
+
+  const account = first.data.user.id;
+  assert.equal((await f.request('/api/users/' + account, { role: 'user' }, admin.cookie, 'PATCH')).status, 200);
+  assert.equal((await f.request(route, undefined, first.cookie)).status, 401);
+  assert.equal((await f.request(route, undefined, admin.cookie)).data.orders.length, 2);
+});
 test('setup requires secret, imports legacy data once, hashes passwords and secures session', async () => {
  const f = fixture();
  assert.equal((await f.request('/api/auth/setup', {token: 'invalid'})).status, 403);

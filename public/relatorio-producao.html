@@ -274,8 +274,9 @@
 
     #appContent { display: none; }
 
-    .refusal-report .table-card { margin-top: 16px; }
-    .refusal-report [data-state="error"] { color: #ac2839; }
+    .statistics-card { margin-top: 16px; }
+    .statistics-card p { margin-bottom: 12px; color: var(--muted); font-size: 14px; }
+    .statistics-card [data-state="error"] { color: #ac2839; }
     .refusal-report table { table-layout: fixed; }
     .refusal-report th, .refusal-report td { padding-inline: 7px; text-align: left; white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
     .refusal-report th:nth-child(1) { width: 13%; }
@@ -287,7 +288,6 @@
     .refusal-cell-label { display: none; }
 
     @media screen and (max-width: 700px) {
-      .refusal-report .table-card { padding: 16px; }
       .refusal-report table { display: block; }
       .refusal-report thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       .refusal-report tbody { display: grid; gap: 12px; }
@@ -296,9 +296,6 @@
       .refusal-cell-label { display: block; color: var(--muted); font-weight: 600; }
     }
 
-    .budget-report { margin-top: 16px; }
-    .budget-report p { margin-bottom: 12px; color: var(--muted); font-size: 14px; }
-    .budget-report [data-state="error"] { color: #ac2839; }
     .budget-report th[scope="row"] { text-align: left; font-weight: 600; padding: 9px 12px; border-bottom: 1px solid #edf1f6; }
     .budget-report :is(td, thead th:not(:first-child)) { text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -327,9 +324,8 @@
     #printReport .models-table th:last-child, #printReport .models-table td:last-child { width: 28mm; }
     #printReport .report-print-content.is-dense th, #printReport .report-print-content.is-dense td { padding-top: .6mm; padding-bottom: .6mm; line-height: 1.05; }
     .report-print-footer { position: absolute; bottom: 0; left: 0; width: 100%; height: 6mm; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #d8dee8; font-size: 8pt; color: #64748b; }
-    #printReport .refusal-report .table-card { padding: 0; border: 0; break-inside: auto; }
-    #printReport .budget-report { padding: 0; border: 0; break-inside: auto; }
-    #printReport .budget-report p { font-size: 9pt; }
+    #printReport .statistics-card { padding: 0; border: 0; break-inside: auto; }
+    #printReport .statistics-card p { font-size: 9pt; }
 
     @media print {
       @page { size: A4 portrait; margin: 15mm 12mm; }
@@ -395,27 +391,26 @@
 
   </div><!-- /appContent -->
 
-  <section id="refusalReportSection" class="refusal-report" aria-labelledby="refusalReportHeading" hidden>
-    <div class="table-card">
-      <h2 id="refusalReportHeading"><span id="refusalReportStatus" role="status">Carregando O.S. recusadas…</span></h2>
-      <div id="refusalReportTable" hidden>
-        <table role="table" aria-labelledby="refusalReportHeading">
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">Data</th>
-              <th scope="col" role="columnheader">O.S.</th>
-              <th scope="col" role="columnheader">Modelo da impressora</th>
-              <th scope="col" role="columnheader">Número de série</th>
-              <th scope="col" role="columnheader" id="refusalAuthor" hidden>Registrada por</th>
-              <th scope="col" role="columnheader">Situações</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup" id="refusalReportBody"></tbody>
-        </table>
-      </div>
+  <section class="table-card statistics-card refusal-report" id="refusalReportSection" aria-labelledby="refusalReportHeading" hidden>
+    <h2 id="refusalReportHeading">O.S. recusada no período</h2>
+    <p id="refusalReportStatus" role="status">Carregando O.S. recusadas…</p>
+    <div id="refusalReportTable" hidden>
+      <table role="table" aria-labelledby="refusalReportHeading">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Data</th>
+            <th scope="col" role="columnheader">O.S.</th>
+            <th scope="col" role="columnheader">Modelo da impressora</th>
+            <th scope="col" role="columnheader">Número de série</th>
+            <th scope="col" role="columnheader" id="refusalAuthor" hidden>Registrada por</th>
+            <th scope="col" role="columnheader">Situações</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup" id="refusalReportBody"></tbody>
+      </table>
     </div>
   </section>
-  <section class="table-card budget-report" id="monthlyBudgetsSection" aria-labelledby="monthlyBudgetsHeading" hidden>
+  <section class="table-card statistics-card budget-report" id="monthlyBudgetsSection" aria-labelledby="monthlyBudgetsHeading" hidden>
     <h2 id="monthlyBudgetsHeading">Orçamentos e aprovações por mês</h2>
     <p>O cálculo reúne as O.S. de todos os técnicos. Cada aprovação conta no mês em que o orçamento da mesma O.S. foi cadastrado.</p>
     <p id="monthlyBudgetsStatus" role="status">Carregando orçamentos…</p>
@@ -493,10 +488,10 @@
         cell.append(label, value);
       });
     }
-    document.getElementById('refusalReportTable').hidden = !orders.length;
-    refusalStatus.textContent = orders.length
-      ? (orders.length === 1 ? 'O.S. recusada no período' : 'O.S. recusadas no período')
-      : 'Nenhuma O.S. recusada no período.';
+    const hasOrders = orders.length > 0;
+    document.getElementById('refusalReportTable').hidden = !hasOrders;
+    refusalStatus.hidden = hasOrders;
+    refusalStatus.textContent = hasOrders ? '' : 'Nenhuma O.S. recusada no período.';
   }
 
   async function loadMonthlyBudgets() {

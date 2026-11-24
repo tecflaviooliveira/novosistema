@@ -441,7 +441,8 @@
   await App.ready();
   const isAdmin = App.user.role === 'admin';
   const teamRefusals = isAdmin && location.hash === refusalReportHash;
-  const showRefusals = App.user.role === 'refused' || teamRefusals;
+  const ownRefusals = App.user.role === 'refused';
+  const showRefusals = ownRefusals || teamRefusals;
   const refusalSection = document.getElementById('refusalReportSection');
   const refusalStatus = document.getElementById('refusalReportStatus');
   const refusalActionFeedback = document.getElementById('refusalActionFeedback');
@@ -480,7 +481,7 @@
   }
 
   async function deleteRefusal(order, button) {
-    if (pendingRefusalDeletes.has(order.id) || !confirm(`Excluir a O.S. recusada ${order.os}, registrada por ${order.registeredBy}?`)) return;
+    if (pendingRefusalDeletes.has(order.id) || !confirm(`Excluir a O.S. recusada ${order.os}?`)) return;
     pendingRefusalDeletes.add(order.id);
     button.disabled = true;
     refusalActionFeedback.hidden = true;
@@ -529,7 +530,7 @@
       for (const value of values) row.insertCell().textContent = value;
       const situations = row.insertCell();
       situations.textContent = order.situations.join(', ');
-      if (teamRefusals) {
+      if (ownRefusals) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'refusal-delete';

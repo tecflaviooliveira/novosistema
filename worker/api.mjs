@@ -97,18 +97,20 @@ async function handleRefusedOrders(request, env, user) {
 }
 
 async function deleteRefusedOrder(env, user, id) {
-  if (user.role !== 'admin') fail(403, 'Apenas administradores podem excluir O.S. recusadas.');
+  const permissionError = 'A exclusão de O.S. recusadas é exclusiva do perfil Cadastro de recusadas.';
+  if (user.role !== 'refused') fail(403, permissionError);
   const { DB: db } = env;
-  if (!await db.prepare('SELECT id FROM refused_orders WHERE id = ?').bind(id).first()) {
-    fail(404, 'O.S. recusada não encontrada.');
+  const notFound = 'O.S. recusada não encontrada na sua conta.';
+  if (!await db.prepare('SELECT id FROM refused_orders WHERE id = ? AND user_id = ?').bind(id, user.id).first()) {
+    fail(404, notFound);
   }
 
   await backupBeforeChange(env);
-  const activeAdmin = "SELECT id FROM users WHERE id = ? AND role = 'admin' AND active = 1";
-  const result = await db.prepare(`DELETE FROM refused_orders WHERE id = ? AND EXISTS (${activeAdmin})`).bind(id, user.id).run();
+  const activeAccount = "SELECT id FROM users WHERE id = ? AND role = 'refused' AND active = 1";
+  const result = await db.prepare(`DELETE FROM refused_orders WHERE id = ? AND user_id = ? AND EXISTS (${activeAccount})`).bind(id, user.id, user.id).run();
   if (result.meta.changes !== 1) {
-    if (!await db.prepare(activeAdmin).bind(user.id).first()) fail(403, 'Apenas administradores podem excluir O.S. recusadas.');
-    fail(404, 'O.S. recusada não encontrada.');
+    if (!await db.prepare(activeAccount).bind(user.id).first()) fail(403, permissionError);
+    fail(404, notFound);
   }
   return json({ ok: true, backup: await backupAfterChange(env) });
 }

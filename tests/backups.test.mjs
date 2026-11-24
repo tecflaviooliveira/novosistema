@@ -57,7 +57,7 @@ test('a refusal is included in the account JSON, spreadsheet and report backups'
   assert.match(html, /&lt;motivo&gt;/);
 });
 
-test('only administrators can delete a specific refusal and its prior backup keeps the record', async t => {
+test('only the refusal account that owns the record can delete it and the prior backup keeps it', async t => {
   const f = await fixture();
   t.after(() => f.env.DB.close());
   const entries = [];
@@ -75,9 +75,10 @@ test('only administrators can delete a specific refusal and its prior backup kee
   const [first, second] = entries;
   const route = '/api/refused-orders/' + first.id;
   assert.equal((await f.request(route, undefined, undefined, 'DELETE')).status, 401);
-  assert.equal((await f.request(route, undefined, first.account, 'DELETE')).status, 403);
+  assert.equal((await f.request(route, undefined, f.admin, 'DELETE')).status, 403);
   assert.equal((await f.request(route, undefined, f.first, 'DELETE')).status, 403);
-  const results = await Promise.all([1, 2].map(() => f.request(route, undefined, f.admin, 'DELETE')));
+  assert.equal((await f.request(route, undefined, second.account, 'DELETE')).status, 404);
+  const results = await Promise.all([1, 2].map(() => f.request(route, undefined, first.account, 'DELETE')));
   assert.deepEqual(results.map(result => result.status).sort(), [200, 404]);
   assert.equal(results.find(result => result.status === 200).data.backup.copy.records, 1);
   const team = await f.request('/api/refused-orders', undefined, f.admin);

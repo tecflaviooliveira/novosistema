@@ -275,11 +275,27 @@
     #appContent { display: none; }
 
     .refusal-report .table-card { margin-top: 16px; }
-    .refusal-report [role="status"] { margin-bottom: 12px; color: var(--muted); }
     .refusal-report [data-state="error"] { color: #ac2839; }
-    .refusal-report table { min-width: 660px; }
-    .refusal-report th, .refusal-report td { text-align: left; white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
+    .refusal-report table { table-layout: fixed; }
+    .refusal-report th, .refusal-report td { padding-inline: 7px; text-align: left; white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
+    .refusal-report th:nth-child(1) { width: 13%; }
+    .refusal-report th:nth-child(2) { width: 10%; }
+    .refusal-report th:nth-child(3) { width: 20%; }
+    .refusal-report th:nth-child(4) { width: 16%; }
+    .refusal-report th:nth-child(5) { width: 15%; }
     .refusal-report th:last-child { width: 26%; }
+    .refusal-cell-label { display: none; }
+
+    @media screen and (max-width: 700px) {
+      .refusal-report .table-card { padding: 16px; }
+      .refusal-report table { display: block; }
+      .refusal-report thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .refusal-report tbody { display: grid; gap: 12px; }
+      .refusal-report tbody tr { min-width: 0; display: grid; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+      .refusal-report tbody td { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; padding: 6px 0; border: 0; font-size: 14px; }
+      .refusal-cell-label { display: block; color: var(--muted); font-weight: 600; }
+    }
+
     .budget-report { margin-top: 16px; }
     .budget-report p { margin-bottom: 12px; color: var(--muted); font-size: 14px; }
     .budget-report [data-state="error"] { color: #ac2839; }
@@ -312,7 +328,6 @@
     #printReport .report-print-content.is-dense th, #printReport .report-print-content.is-dense td { padding-top: .6mm; padding-bottom: .6mm; line-height: 1.05; }
     .report-print-footer { position: absolute; bottom: 0; left: 0; width: 100%; height: 6mm; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #d8dee8; font-size: 8pt; color: #64748b; }
     #printReport .refusal-report .table-card { padding: 0; border: 0; break-inside: auto; }
-    #printReport .refusal-report table { min-width: 0; }
     #printReport .budget-report { padding: 0; border: 0; break-inside: auto; }
     #printReport .budget-report p { font-size: 9pt; }
 
@@ -380,13 +395,22 @@
 
   </div><!-- /appContent -->
 
-  <section id="refusalReportSection" class="refusal-report" aria-labelledby="reportTitle" hidden>
+  <section id="refusalReportSection" class="refusal-report" aria-labelledby="refusalReportHeading" hidden>
     <div class="table-card">
-      <p id="refusalReportStatus" role="status">Carregando O.S. recusadas…</p>
-      <div class="tbl-wrap" id="refusalReportTable" hidden>
-        <table aria-labelledby="reportTitle">
-          <thead><tr><th scope="col">Cadastro</th><th scope="col">O.S.</th><th scope="col">Modelo da impressora</th><th scope="col">Número de série</th><th scope="col" id="refusalAuthor" hidden>Registrada por</th><th scope="col">Situações</th></tr></thead>
-          <tbody id="refusalReportBody"></tbody>
+      <h2 id="refusalReportHeading"><span id="refusalReportStatus" role="status">Carregando O.S. recusadas…</span></h2>
+      <div id="refusalReportTable" hidden>
+        <table role="table" aria-labelledby="refusalReportHeading">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Data</th>
+              <th scope="col" role="columnheader">O.S.</th>
+              <th scope="col" role="columnheader">Modelo da impressora</th>
+              <th scope="col" role="columnheader">Número de série</th>
+              <th scope="col" role="columnheader" id="refusalAuthor" hidden>Registrada por</th>
+              <th scope="col" role="columnheader">Situações</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup" id="refusalReportBody"></tbody>
         </table>
       </div>
     </div>
@@ -451,13 +475,23 @@
     if (!refusalsLoaded) return;
     const orders = refusedOrders.filter(order => reportMatchesFilter({ key: order.data.slice(0, 7) }, year, month));
     const body = document.getElementById('refusalReportBody');
+    const labels = [...body.parentElement.tHead.rows[0].cells].filter(cell => !cell.hidden).map(cell => cell.textContent);
     body.replaceChildren();
     for (const order of orders) {
       const row = body.insertRow();
+      row.setAttribute('role', 'row');
       const values = [formatDate(order.data), order.os, order.modelo, order.serie];
       if (teamRefusals) values.push(order.registeredBy);
       values.push(order.situations.join(', '));
-      for (const value of values) row.insertCell().textContent = value;
+      values.forEach((value, index) => {
+        const cell = row.insertCell();
+        cell.setAttribute('role', 'cell');
+        const label = document.createElement('span');
+        label.className = 'refusal-cell-label';
+        label.setAttribute('aria-hidden', 'true');
+        label.textContent = labels[index];
+        cell.append(label, value);
+      });
     }
     document.getElementById('refusalReportTable').hidden = !orders.length;
     refusalStatus.textContent = orders.length

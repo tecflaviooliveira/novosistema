@@ -9,7 +9,7 @@
 <body>
   <main class="workspace" id="refusalWorkspace" hidden>
     <h1>Cadastrar O.S. recusada</h1>
-    <p class="muted">Registre a impressora, o motivo e as situações da recusa.</p>
+    <p class="muted">Informe os dados da impressora e selecione as situações da recusa.</p>
     <section class="panel">
       <form id="refusalForm">
         <div class="form-grid">
@@ -17,12 +17,14 @@
           <label>Modelo da impressora<input name="modelo" maxlength="200" required></label>
           <label>Número de série<input name="serie" maxlength="200" required></label>
         </div>
-        <label class="field">Motivo<textarea name="motivo" rows="4" maxlength="1000" required></textarea></label>
-        <fieldset class="refusal-options" aria-describedby="refusalOptionsHelp">
-          <legend>Situações da recusa</legend>
-          <p id="refusalOptionsHelp" class="muted">Marque uma ou mais opções.</p>
-          <div class="form-grid" id="refusalOptions"></div>
-        </fieldset>
+        <details class="field refusal-menu" id="refusalMenu">
+          <summary>Situações da recusa <span id="refusalSelection" class="muted">Nenhuma selecionada</span></summary>
+          <fieldset class="refusal-options" aria-label="Situações da recusa" aria-describedby="refusalOptionsHelp">
+            <p id="refusalOptionsHelp" class="muted">Marque uma ou mais opções.</p>
+            <div class="refusal-options-list" id="refusalOptions"></div>
+          </fieldset>
+        </details>
+        <label class="field" id="otherReason" hidden>Descreva o motivo (opcional)<textarea name="motivo" rows="3" maxlength="1000" disabled></textarea></label>
         <button type="submit">Salvar O.S. recusada</button>
         <div class="message" id="refusalMessage" role="status"></div>
       </form>

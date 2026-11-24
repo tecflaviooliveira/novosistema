@@ -75,12 +75,13 @@ async function handleRefusedOrders(request, env, user) {
   const os = requiredText('os', 'o número da O.S.', 200).toUpperCase();
   const modelo = requiredText('modelo', 'o modelo da impressora', 200);
   const serie = requiredText('serie', 'o número de série', 200);
-  const motivo = requiredText('motivo', 'o motivo da recusa', 1000);
   if (!Array.isArray(body.situations) || !body.situations.length || body.situations.length > REFUSAL_SITUATIONS.length ||
       body.situations.some(situation => !REFUSAL_SITUATIONS.includes(situation))) {
     fail(400, 'Marque pelo menos uma situação de recusa válida.');
   }
   const situations = REFUSAL_SITUATIONS.filter(situation => body.situations.includes(situation));
+  const motivo = situations.includes('Outro') && typeof body.motivo === 'string' ? body.motivo.trim() : '';
+  if (motivo.length > 1000) fail(400, 'Informe o motivo da recusa com até 1000 caracteres.');
   const id = crypto.randomUUID();
   await backupBeforeChange(env);
   const createdAt = now();

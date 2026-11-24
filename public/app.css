@@ -9,9 +9,13 @@
 .users.monthly-budgets th:not(:first-child),.users.monthly-budgets td{text-align:right}
 
 #refusalForm textarea { font: inherit; color: var(--ink); width: 100%; padding: 11px; border: 1px solid #b7c8d0; border-radius: 7px; resize: vertical; }
-#refusalForm textarea:focus, .refusal-options input:focus-visible { outline: 3px solid #b9dfd7; outline-offset: 1px; }
-.refusal-options { margin: 0 0 20px; padding: 12px 16px 16px; border: 1px solid var(--line); border-radius: 8px; }
-.refusal-options legend { font-weight: 600; padding: 0 5px; }
-.refusal-options p { margin: 0 0 14px; }
-.refusal-options label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+#refusalForm textarea:focus, .refusal-menu summary:focus-visible, .refusal-options input:focus-visible { outline: 3px solid #b9dfd7; outline-offset: 1px; }
+.refusal-menu { background: #fff; border: 1px solid #b7c8d0; border-radius: 7px; }
+.refusal-menu summary { padding: 11px 12px; font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 7px; }
+.refusal-menu summary span { display: inline-block; margin-inline-start: 8px; font-weight: 400; }
+.refusal-options { margin: 0; min-inline-size: 0; padding: 8px 12px 12px; border: 0; border-top: 1px solid var(--line); }
+.refusal-options p { margin: 0 0 8px; font-size: 14px; }
+.refusal-options-list { max-block-size: 12rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.refusal-options label { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 8px; border-radius: 5px; cursor: pointer; }
+.refusal-options label:hover, .refusal-options label:has(input:checked) { background: #e7f2ee; }
 .refusal-options input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--accent); }

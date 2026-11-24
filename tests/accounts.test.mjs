@@ -60,7 +60,7 @@ test('refusal users can register and read only their refusals, and administrator
   const second = await create('recepcao2', 'refused');
   const technician = await create('tecnico', 'user');
   const { situations } = (await f.request(route + '?options=1', undefined, first.cookie)).data;
-  const refusal = { os: '  0007-a  ', modelo: 'L3250', serie: 'ABC123', motivo: '  Reparo recusado  ', situations: situations.slice(0, 2) };
+  const refusal = { os: '  0007-a  ', modelo: 'L3250', serie: 'ABC123', motivo: '  Reparo recusado  ', situations: [situations[0], 'Outro'] };
 
   assert.equal((await f.request(route)).status, 401);
   for (const denied of ['/api/data', '/api/data?userId=all', '/api/os-lookup?os=0007-a', '/api/users', '/api/backups']) {
@@ -71,12 +71,13 @@ test('refusal users can register and read only their refusals, and administrator
   assert.equal((await f.request(route, undefined, technician.cookie)).status, 403);
   assert.equal((await f.request(route, refusal, technician.cookie)).status, 403);
   assert.equal((await f.request(route, refusal, admin.cookie)).status, 403);
-  assert.equal((await f.request(route, { ...refusal, motivo: ' ' }, first.cookie)).status, 400);
+  assert.equal((await f.request(route, { ...refusal, motivo: 'a'.repeat(1001) }, first.cookie)).status, 400);
   assert.equal((await f.request(route, { ...refusal, situations: [] }, first.cookie)).status, 400);
   assert.equal((await f.request(route, { ...refusal, situations: ['Inválida'] }, first.cookie)).status, 400);
   const concurrent = await Promise.all([1, 2].map(() => f.request(route, refusal, first.cookie)));
   assert.deepEqual(concurrent.map(result => result.status).sort(), [201, 409]);
-  assert.equal((await f.request(route, { ...refusal, os: '8' }, second.cookie)).status, 201);
+  assert.equal((await f.request(route, { ...refusal, os: '8', situations: [situations[0]] }, second.cookie)).status, 201);
+  assert.equal((await f.request(route, { ...refusal, os: '9', motivo: undefined, situations: ['Outro'] }, second.cookie)).status, 201);
   assert.equal((await f.request('/api/data', production, technician.cookie)).status, 200);
 
   const own = (await f.request(route + '?userId=all', undefined, first.cookie)).data.orders;
@@ -85,7 +86,8 @@ test('refusal users can register and read only their refusals, and administrator
   assert.equal(own[0].motivo, 'Reparo recusado');
   assert.deepEqual(own[0].situations, refusal.situations);
   const team = (await f.request(route, undefined, admin.cookie)).data.orders;
-  assert.deepEqual(team.map(order => order.registeredBy).sort(), ['recepcao1', 'recepcao2']);
+  assert.deepEqual(team.map(order => order.registeredBy).sort(), ['recepcao1', 'recepcao2', 'recepcao2']);
+  assert.ok(team.filter(order => order.registeredBy === 'recepcao2').every(order => order.motivo === ''));
   const teamProduction = (await f.request('/api/data?userId=all', undefined, admin.cookie)).data;
   assert.equal(teamProduction.archivedRecords.length, 1);
   assert.equal(teamProduction.monthlyReports[0].total, 1);
@@ -93,7 +95,7 @@ test('refusal users can register and read only their refusals, and administrator
   const account = first.data.user.id;
   assert.equal((await f.request('/api/users/' + account, { role: 'user' }, admin.cookie, 'PATCH')).status, 200);
   assert.equal((await f.request(route, undefined, first.cookie)).status, 401);
-  assert.equal((await f.request(route, undefined, admin.cookie)).data.orders.length, 2);
+  assert.equal((await f.request(route, undefined, admin.cookie)).data.orders.length, 3);
 });
 test('setup requires secret, imports legacy data once, hashes passwords and secures session', async () => {
  const f = fixture();

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cadastrar O.S. recusada · Controle de Produção</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main class="workspace" id="refusalWorkspace" hidden>
+    <h1>Cadastrar O.S. recusada</h1>
+    <p class="muted">Informe os dados da impressora e selecione as situações da recusa.</p>
+    <section class="panel">
+      <form id="refusalForm">
+        <div class="form-grid">
+          <label>Número da O.S.<input name="os" maxlength="200" required></label>
+          <label>Modelo da impressora<input name="modelo" maxlength="200" required></label>
+          <label>Número de série<input name="serie" maxlength="200" required></label>
+        </div>
+        <details class="field refusal-menu" id="refusalMenu">
+          <summary>Situações da recusa <span id="refusalSelection" class="muted">Nenhuma selecionada</span></summary>
+          <fieldset class="refusal-options" aria-label="Situações da recusa" aria-describedby="refusalOptionsHelp">
+            <p id="refusalOptionsHelp" class="muted">Marque uma ou mais opções.</p>
+            <div class="refusal-options-list" id="refusalOptions"></div>
+          </fieldset>
+        </details>
+        <label class="field" id="otherReason" hidden>Descreva o motivo (opcional)<textarea name="motivo" rows="3" maxlength="1000" disabled></textarea></label>
+        <button type="submit">Salvar O.S. recusada</button>
+        <div class="message" id="refusalMessage" role="status"></div>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="/os-recusadas.js"></script>
+</body>
+</html>

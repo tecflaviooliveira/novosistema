@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Backups · Controle de Produção</title><link rel="stylesheet" href="/app.css"></head>
+<body><main class="workspace" id="backupContent" hidden>
+<p class="brand">ADMINISTRAÇÃO</p><h1>Cópias de segurança</h1>
+<p class="muted">Backups de todas as contas, com suas O.S e históricos, protegidos na nuvem. Planilhas e relatórios ficam na pasta <strong>backups/usuarios</strong>, separados por técnico e data.</p>
+<section class="panel"><h2>Backup automático</h2><p id="backupStatus" class="muted">Conferindo armazenamento...</p><p class="muted">As alterações geram cópias automáticas. A rotina diária está programada para as 2h, no horário de Brasília. As cópias ficam disponíveis por 30 dias.</p><button id="createBackup" type="button">Criar cópia agora</button> <button id="refreshBackups" type="button" class="secondary">Atualizar lista</button><div class="message" id="backupMessage" role="status"></div></section>
+<section class="panel"><h2>Backups disponíveis</h2><p class="muted">Cada arquivo inclui todas as contas, mesmo as que ainda não têm O.S. Os dados de acesso são protegidos por hash; senhas em texto e sessões abertas não são incluídas.</p>
+<div class="table-scroll"><table class="users"><thead><tr><th>Data e hora</th><th>Tipo</th><th>Contas</th><th>O.S</th><th>Tamanho</th><th>Arquivo</th></tr></thead><tbody id="backupsBody"></tbody></table></div></section>
+<section class="panel" id="filesPanel" hidden><h2>Planilhas e relatórios por técnico</h2><p class="muted" id="filesDate"></p><p class="muted">As planilhas estão em CSV, compatível com Excel. Os relatórios estão em HTML e podem ser abertos no navegador ou impressos como PDF. Os arquivos ficam no armazenamento privado da nuvem.</p><div class="table-scroll"><table class="users"><thead><tr><th>Técnico</th><th>Pasta na nuvem</th><th>Planilha</th><th>Relatório</th></tr></thead><tbody id="filesBody"></tbody></table></div></section>
+</main><script type="module" src="/backups.js"></script></body></html>

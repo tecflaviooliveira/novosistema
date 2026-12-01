@@ -1,0 +1,28 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Entrar · Controle de Produção</title><link rel="stylesheet" href="/app.css"></head><body><main class="auth-shell"><section class="auth-card"><p class="brand">CONTROLE DE PRODUÇÃO</p><h1 id="title">Sua produção, organizada.</h1><p class="muted" id="description">Entre na sua conta para acessar suas O.S e relatórios.</p><form id="loginForm"><label class="field" id="nameField" hidden>Nome do administrador<input name="name" autocomplete="name" maxlength="100"></label><label class="field">Login<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="80" required></label><label class="field">Senha<input name="password" type="password" autocomplete="current-password" maxlength="200" required></label><label class="field" id="confirmField" hidden>Confirmar senha<input name="confirmPassword" type="password" autocomplete="new-password" maxlength="200"></label><p class="muted" id="help">Precisa de uma conta ou esqueceu a senha? Solicite ao administrador.</p><button type="submit" id="submit">Entrar</button><div id="message" class="message error" role="alert"></div></form></section></main><script type="module">
+import { App } from '/app.js';
+const form = document.getElementById('loginForm'), message = document.getElementById('message'), submit = document.getElementById('submit');
+App.clearSession();
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+let setup = false;
+const token = new URLSearchParams(location.hash.slice(1)).get('setup') || '';
+history.replaceState(null, '', location.pathname);
+try {
+ const state = await App.api('/api/auth/status');
+ if (!state.configured) {
+  setup = true;
+  document.getElementById('title').textContent = 'Criar o primeiro administrador';
+  document.getElementById('description').textContent = 'Esta conta poderá gerenciar técnicos e consultar toda a produção. A produção anterior será preservada nesta conta.';
+  for (const id of ['nameField', 'confirmField']) { document.getElementById(id).hidden = false; document.getElementById(id).querySelector('input').required = true; }
+  form.elements.password.maxLength = 8; form.elements.confirmPassword.maxLength = 8; form.elements.password.autocomplete = 'new-password';
+  document.getElementById('help').textContent = 'Escolha uma senha de até 8 caracteres.'; submit.textContent = 'Criar administrador';
+  if (!token) { submit.disabled = true; message.textContent = 'Use o link de configuração fornecido ao responsável pelo sistema.'; }
+ }
+} catch(e) { message.textContent = 'Não foi possível conectar ao servidor. Atualize a página para tentar novamente.'; submit.disabled = true; }
+form.onsubmit = async e => {
+ e.preventDefault(); message.textContent = ''; const body = Object.fromEntries(new FormData(form));
+ if (setup && body.password !== body.confirmPassword) { message.textContent = 'As senhas não coincidem.'; return; }
+ submit.disabled = true;
+ try { await App.api('/api/auth/' + (setup ? 'setup' : 'login'), { method: 'POST', body: JSON.stringify({ ...body, token }) }); location.replace('/painel.html'); }
+ catch(error) { message.textContent = error.message; submit.disabled = false; }
+};
+</script></body></html>

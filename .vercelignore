@@ -1,0 +1,10 @@
+node_modules
+.git
+.local
+.env*
+!.env.example
+tests
+README.md
+*.zip
+*.sqlite*
+*.db*

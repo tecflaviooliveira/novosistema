@@ -1,18 +1,22 @@
 {
-  "name": "controle-producao",
-  "version": "1.0.0",
+  "name": "controle-producao-web",
+  "version": "3.0.0",
   "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
-    "start": "node server.js",
-    "build": "node scripts/build.mjs"
+    "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
+    "import:legacy": "node --env-file-if-exists=.env.local scripts/import-legacy.mjs",
+    "restore": "node --env-file-if-exists=.env.local scripts/restore.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@netlify/blobs": "11.1.9",
-    "@sparticuz/chromium-min": "153.0.0",
-    "express": "^4.21.2",
-    "puppeteer-core": "25.17.0"
+    "@libsql/client": "^0.18.0",
+    "@vercel/blob": "^2.9.0"
   },
-  "overrides": {
-    "qs": "^6.16.1"
-  }
+  "overrides": { "zod": "^4.6.7" }
 }

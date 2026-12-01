@@ -367,6 +367,38 @@ test('existing passwords longer than eight characters still log in and can be ch
  assert.equal((await f.request('/api/auth/login',{username:'flavio',password:legacyPassword})).status,401);
  f.env.DB.close();
 });
+test('only an administrator can rename and delete a technician', async t => {
+ const f = fixture();
+ t.after(() => f.env.DB.close());
+ const admin = await f.setup();
+ const { data: { user } } = await f.request('/api/users', {
+  name: 'Nome anterior', username: 'tecnico-equipe', password, role: 'user'
+ }, admin.cookie);
+ const technician = await f.request('/api/auth/login', { username: user.username, password });
+ assert.equal(technician.status, 200);
+ const payload = { records: [{ os: 'TEST-1', modelo: 'L3250', data: '2026-11-10', status: 'remoto' }], archivedRecords: [], revision: 0 };
+ assert.equal((await f.request('/api/data', payload, technician.cookie)).status, 200);
+ const route = '/api/users/' + user.id;
+
+ assert.equal((await f.request(route, { name: 'Outro nome' }, technician.cookie, 'PATCH')).status, 403);
+ assert.equal((await f.request(route, undefined, technician.cookie, 'DELETE')).status, 403);
+ assert.equal((await f.request(route, { name: '   ' }, admin.cookie, 'PATCH')).status, 400);
+ assert.equal((await f.request(route, { name: '  João Técnico  ' }, admin.cookie, 'PATCH')).status, 200);
+ const account = (await f.request('/api/auth/me', undefined, technician.cookie)).data.user;
+ assert.equal(account.name, 'João Técnico');
+ assert.equal(account.username, user.username);
+ const saved = (await f.request('/api/data', undefined, technician.cookie)).data;
+ assert.equal(saved.tecnico, account.name);
+ assert.equal(saved.archivedRecords[0].os, 'TEST-1');
+ assert.equal((await f.request('/api/auth/login', { username: user.username, password })).status, 200);
+
+ assert.equal((await f.request('/api/users/' + admin.data.user.id, undefined, admin.cookie, 'DELETE')).status, 400);
+ assert.equal((await f.request(route, undefined, admin.cookie, 'DELETE')).status, 200);
+ assert.equal((await f.request('/api/auth/me', undefined, technician.cookie)).status, 401);
+ const { users } = (await f.request('/api/users', undefined, admin.cookie)).data;
+ assert.deepEqual(users.map(entry => entry.id), [admin.data.user.id]);
+ assert.equal((await f.request('/api/data?userId=' + user.id, undefined, admin.cookie)).status, 404);
+});
 test('an administrator cannot record production and retains read access to existing records', async () => {
  const f=fixture(),admin=await f.setup();
  const created=await f.request('/api/users',{name:'Técnico',username:'tecnico',password,role:'user'},admin.cookie);

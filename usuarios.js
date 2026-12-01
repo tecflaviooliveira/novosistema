@@ -33,11 +33,12 @@ async function renameUser(user) {
  } catch(error) { message.className = 'message error'; message.textContent = error.message; }
 }
 async function deleteUser(user, button) {
- if (!confirm(`Excluir ${user.name}? O acesso e os dados de produção e O.S. recusadas desta conta serão removidos. Um backup será feito antes da exclusão.`)) return;
+ const label = user.role === 'user' ? 'técnico' : 'usuário';
+ if (!confirm(`Excluir o ${label} ${user.name}? O acesso e os dados de produção e O.S. recusadas desta conta serão removidos. Um backup será feito antes da exclusão.`)) return;
  button.disabled = true;
  try {
   await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' });
-  await load(); message.className = 'message success'; message.textContent = `Usuário ${user.name} excluído.`;
+  await load(); message.className = 'message success'; message.textContent = `${label[0].toUpperCase()}${label.slice(1)} ${user.name} excluído.`;
  } catch(error) { message.className = 'message error'; message.textContent = error.message; }
  finally { button.disabled = false; }
 }
@@ -74,10 +75,10 @@ async function load() {
   }
   const reset = document.createElement('button'); reset.className = 'secondary'; reset.textContent = 'Redefinir senha'; reset.onclick = () => resetPassword(u); box.append(reset);
   if (App.user?.role === 'admin' && u.role === 'user') {
-   const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Editar nome'; rename.onclick = () => renameUser(u); box.append(rename);
+   const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Editar nome do técnico'; rename.onclick = () => renameUser(u); box.append(rename);
   }
   if (u.id !== App.user.id) {
-   const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = 'Excluir usuário'; remove.onclick = () => deleteUser(u, remove); box.append(remove);
+   const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = u.role === 'user' ? 'Excluir técnico' : 'Excluir usuário'; remove.onclick = () => deleteUser(u, remove); box.append(remove);
    const roleActions = { user: 'Tornar técnico', admin: 'Tornar administrador', refused: 'Permitir cadastro de recusadas' };
    for (const [role, label] of Object.entries(roleActions)) {
     if (role === u.role) continue;

@@ -72,7 +72,9 @@ async function load() {
    const report = document.createElement('a'); report.className = 'button secondary'; report.textContent = 'Ver produção'; report.href = '/relatorio-producao.html?userId=' + encodeURIComponent(u.id); box.append(report);
   }
   const reset = document.createElement('button'); reset.className = 'secondary'; reset.textContent = 'Redefinir senha'; reset.onclick = () => resetPassword(u); box.append(reset);
-  const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Editar nome'; rename.onclick = () => renameUser(u); box.append(rename);
+  if (u.role === 'user') {
+   const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Editar nome'; rename.onclick = () => renameUser(u); box.append(rename);
+  }
   if (u.id !== App.user.id) {
    const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = 'Excluir usuário'; remove.onclick = () => deleteUser(u, remove); box.append(remove);
    const roleActions = { user: 'Tornar técnico', admin: 'Tornar administrador', refused: 'Permitir cadastro de recusadas' };

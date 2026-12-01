@@ -22,25 +22,86 @@ function resetPassword(user) {
  dialog.querySelector('form').onsubmit = async e => { e.preventDefault(); const btn = dialog.querySelector('[type=submit]'); btn.disabled = true; try { await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify({ password: new FormData(e.target).get('password') }) }); dialog.close(); message.textContent = 'Senha redefinida.'; } catch(error) { dialog.querySelector('.message').textContent = error.message; } finally { btn.disabled = false; } };
  document.body.append(dialog); dialog.showModal();
 }
-async function renameUser(user) {
- if (App.user?.role !== 'admin' || user.role !== 'user') return;
- const name = prompt(`Novo nome para ${user.name}:`, user.name);
- if (name === null || !name.trim() || name.trim() === user.name) return;
- try {
-  await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify({ name: name.trim() }) });
-  if (user.id === App.user.id) location.reload();
-  else { await load(); message.className = 'message success'; message.textContent = 'Nome do usuário atualizado.'; }
- } catch(error) { message.className = 'message error'; message.textContent = error.message; }
+function showAccountChange(text, backup) {
+ message.className = backup?.ok === false ? 'message error' : 'message success';
+ message.textContent = backup?.ok === false ? `${text} ${backup.error}` : text;
 }
+
+function renameUser(user) {
+ const dialog = document.createElement('dialog');
+ dialog.setAttribute('aria-labelledby', 'renameTechnicianTitle');
+ dialog.innerHTML = `<form>
+  <h2 id="renameTechnicianTitle">Editar nome do técnico</h2>
+  <label>Novo nome<input name="name" maxlength="100" required autofocus></label>
+  <p class="muted">O login e a senha continuam os mesmos.</p>
+  <div class="message error" role="status"></div>
+  <div class="dialog-actions">
+   <button type="button" class="secondary">Cancelar</button>
+   <button type="submit">Salvar nome</button>
+  </div>
+ </form>`;
+ const form = dialog.querySelector('form');
+ const input = form.elements.name;
+ const submit = form.querySelector('[type=submit]');
+ const cancel = form.querySelector('[type=button]');
+ const feedback = form.querySelector('.message');
+ input.value = user.name;
+ cancel.onclick = () => dialog.close();
+ dialog.onclose = () => dialog.remove();
+ dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+ form.onsubmit = async event => {
+  event.preventDefault();
+  const name = input.value.trim();
+  if (!name) {
+   feedback.textContent = 'Informe o nome do técnico.';
+   input.focus();
+   return;
+  }
+  if (name === user.name) {
+   dialog.close();
+   return;
+  }
+  submit.disabled = cancel.disabled = input.disabled = true;
+  feedback.textContent = '';
+  try {
+   const { backup } = await App.api('/api/users/' + encodeURIComponent(user.id), {
+    method: 'PATCH',
+    body: JSON.stringify({ name })
+   });
+   dialog.close();
+   await refreshAfterAccountChange('Nome do técnico atualizado.', backup);
+  } catch (error) {
+   feedback.textContent = error.message;
+  } finally {
+   submit.disabled = cancel.disabled = input.disabled = false;
+  }
+ };
+ document.body.append(dialog);
+ dialog.showModal();
+}
+
+async function refreshAfterAccountChange(text, backup) {
+ try {
+  await load();
+ } catch {
+  text += ' Recarregue a página para atualizar a lista.';
+ }
+ showAccountChange(text, backup);
+}
+
 async function deleteUser(user, button) {
- const label = user.role === 'user' ? 'técnico' : 'usuário';
- if (!confirm(`Excluir o ${label} ${user.name}? O acesso e os dados de produção e O.S. recusadas desta conta serão removidos. Um backup será feito antes da exclusão.`)) return;
+ const account = user.role === 'user' ? 'o técnico' : 'o usuário';
+ if (!confirm(`Excluir ${account} ${user.name}? A conta perderá o acesso e a produção e as O.S. recusadas vinculadas serão removidas. O sistema faz uma cópia de segurança antes da exclusão quando o armazenamento de backups está configurado.`)) return;
  button.disabled = true;
  try {
-  await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' });
-  await load(); message.className = 'message success'; message.textContent = `${label[0].toUpperCase()}${label.slice(1)} ${user.name} excluído.`;
- } catch(error) { message.className = 'message error'; message.textContent = error.message; }
- finally { button.disabled = false; }
+  const { backup } = await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' });
+  await refreshAfterAccountChange(`${user.name} foi excluído da equipe.`, backup);
+ } catch (error) {
+  message.className = 'message error';
+  message.textContent = error.message;
+ } finally {
+  button.disabled = false;
+ }
 }
 function renderProductionRanking(users) {
  const { rows, total, leaders } = getProductionRanking(users);

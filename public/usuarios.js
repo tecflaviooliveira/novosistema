@@ -23,6 +23,7 @@ function resetPassword(user) {
  document.body.append(dialog); dialog.showModal();
 }
 async function renameUser(user) {
+ if (App.user?.role !== 'admin' || user.role !== 'user') return;
  const name = prompt(`Novo nome para ${user.name}:`, user.name);
  if (name === null || !name.trim() || name.trim() === user.name) return;
  try {
@@ -72,7 +73,7 @@ async function load() {
    const report = document.createElement('a'); report.className = 'button secondary'; report.textContent = 'Ver produção'; report.href = '/relatorio-producao.html?userId=' + encodeURIComponent(u.id); box.append(report);
   }
   const reset = document.createElement('button'); reset.className = 'secondary'; reset.textContent = 'Redefinir senha'; reset.onclick = () => resetPassword(u); box.append(reset);
-  if (u.role === 'user') {
+  if (App.user?.role === 'admin' && u.role === 'user') {
    const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Editar nome'; rename.onclick = () => renameUser(u); box.append(rename);
   }
   if (u.id !== App.user.id) {

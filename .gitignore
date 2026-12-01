@@ -1,9 +1,10 @@
 node_modules/
+.netlify/
 dist/
-.local/
-.vercel/
 .env*
-!.env.example
-*.zip
-*.sqlite*
-*.db*
+.temp/
+backups/
+relatorios/
+data.json
+data.json.tmp
+*recovery-codes*

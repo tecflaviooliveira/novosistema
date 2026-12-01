@@ -22,6 +22,24 @@ function resetPassword(user) {
  dialog.querySelector('form').onsubmit = async e => { e.preventDefault(); const btn = dialog.querySelector('[type=submit]'); btn.disabled = true; try { await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify({ password: new FormData(e.target).get('password') }) }); dialog.close(); message.textContent = 'Senha redefinida.'; } catch(error) { dialog.querySelector('.message').textContent = error.message; } finally { btn.disabled = false; } };
  document.body.append(dialog); dialog.showModal();
 }
+async function renameUser(user) {
+ const name = prompt(`Novo nome para ${user.name}:`, user.name);
+ if (name === null || !name.trim() || name.trim() === user.name) return;
+ try {
+  await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify({ name: name.trim() }) });
+  if (user.id === App.user.id) location.reload();
+  else { await load(); message.className = 'message success'; message.textContent = 'Nome do usuário atualizado.'; }
+ } catch(error) { message.className = 'message error'; message.textContent = error.message; }
+}
+async function deleteUser(user, button) {
+ if (!confirm(`Excluir ${user.name}? O acesso e os dados de produção e O.S. recusadas desta conta serão removidos. Um backup será feito antes da exclusão.`)) return;
+ button.disabled = true;
+ try {
+  await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' });
+  await load(); message.className = 'message success'; message.textContent = `Usuário ${user.name} excluído.`;
+ } catch(error) { message.className = 'message error'; message.textContent = error.message; }
+ finally { button.disabled = false; }
+}
 function renderProductionRanking(users) {
  const { rows, total, leaders } = getProductionRanking(users);
  const number = new Intl.NumberFormat('pt-BR');
@@ -54,7 +72,9 @@ async function load() {
    const report = document.createElement('a'); report.className = 'button secondary'; report.textContent = 'Ver produção'; report.href = '/relatorio-producao.html?userId=' + encodeURIComponent(u.id); box.append(report);
   }
   const reset = document.createElement('button'); reset.className = 'secondary'; reset.textContent = 'Redefinir senha'; reset.onclick = () => resetPassword(u); box.append(reset);
+  const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Editar nome'; rename.onclick = () => renameUser(u); box.append(rename);
   if (u.id !== App.user.id) {
+   const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = 'Excluir usuário'; remove.onclick = () => deleteUser(u, remove); box.append(remove);
    const roleActions = { user: 'Tornar técnico', admin: 'Tornar administrador', refused: 'Permitir cadastro de recusadas' };
    for (const [role, label] of Object.entries(roleActions)) {
     if (role === u.role) continue;

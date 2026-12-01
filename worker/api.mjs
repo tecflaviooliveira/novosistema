@@ -436,11 +436,31 @@ export async function handleApi(request, env) {
         if (id === user.id && (body.active === false || (body.role && body.role !== 'admin'))) fail(400, 'Você não pode desativar ou retirar o perfil de administrador da própria conta.');
         const role = body.role ?? target.role, active = body.active === undefined ? target.active : Number(body.active === true);
         if (!USER_ROLES.includes(role)) fail(400, 'Perfil inválido.');
+        const name = body.name === undefined ? target.name : String(body.name).trim();
+        if (!name || name.length > 100) fail(400, 'Informe um nome de até 100 caracteres.');
         const hash = body.password === undefined ? target.password_hash : await passwordHash(credentials({ ...target, password: body.password }).password);
         await backupBeforeChange(env);
+        const statements = [db.prepare('UPDATE users SET role = ?, active = ?, password_hash = ?, name = ? WHERE id = ?').bind(role, active, hash, name, id)];
+        if (name !== target.name) statements.push(db.prepare("UPDATE user_data SET payload = json_set(payload, '$.tecnico', ?), revision = revision + 1, updated_at = ? WHERE user_id = ?").bind(name, now(), id));
+        if (body.password !== undefined || role !== target.role || active !== target.active) statements.push(db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id));
+        await db.batch(statements);
+        return json({ ok: true, backup: await backupAfterChange(env) });
+      }
+      if (pathname.startsWith('/api/users/') && request.method === 'DELETE') {
+        const id = decodeURIComponent(pathname.slice('/api/users/'.length));
+        const target = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+        if (!target) fail(404, 'Usuário não encontrado.');
+        if (id === user.id) fail(400, 'Você não pode excluir a própria conta de administrador.');
+        if (target.role === 'admin') {
+          const remaining = await db.prepare("SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND active = 1 AND id <> ?").bind(id).first();
+          if (!remaining.total) fail(400, 'Mantenha pelo menos um administrador ativo.');
+        }
+        await backupBeforeChange(env);
         await db.batch([
-          db.prepare('UPDATE users SET role = ?, active = ?, password_hash = ? WHERE id = ?').bind(role, active, hash, id),
-          db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id)
+          db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+          db.prepare('DELETE FROM refused_orders WHERE user_id = ?').bind(id),
+          db.prepare('DELETE FROM user_data WHERE user_id = ?').bind(id),
+          db.prepare('DELETE FROM users WHERE id = ?').bind(id)
         ]);
         return json({ ok: true, backup: await backupAfterChange(env) });
       }

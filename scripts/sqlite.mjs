@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 export function localDatabase(filename = ':memory:') {
   const sqlite = new DatabaseSync(filename);
-  sqlite.exec('PRAGMA foreign_keys = ON;');
+  sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 10000;');
   sqlite.exec('CREATE TABLE IF NOT EXISTS __local_migrations (name TEXT PRIMARY KEY)');
   if (sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'users'").get()) sqlite.prepare('INSERT OR IGNORE INTO __local_migrations (name) VALUES (?)').run('0000_users.sql');
   for (const name of fs.readdirSync(new URL('../drizzle/', import.meta.url)).filter(n => n.endsWith('.sql')).sort()) {

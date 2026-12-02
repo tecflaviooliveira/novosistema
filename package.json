@@ -5,7 +5,9 @@
   "type": "module",
   "engines": { "node": ">=22.13.0" },
   "scripts": {
+    "start": "node server.mjs",
     "dev": "node scripts/dev.mjs",
+    "backup": "node scripts/backup.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test tests/*.test.mjs"
   }

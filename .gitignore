@@ -2,6 +2,7 @@ node_modules/
 dist/
 outputs/
 .local/
+.data/
 .env*
 .dev.vars*
 .sites-runtime/

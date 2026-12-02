@@ -13,6 +13,12 @@ function selectAdminSection() {
 }
 selectAdminSection();
 window.addEventListener('hashchange', selectAdminSection);
+document.addEventListener('click', event => {
+ for (const menu of document.querySelectorAll('.user-actions-menu[open]')) if (!menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener('keydown', event => {
+ if (event.key === 'Escape') for (const menu of document.querySelectorAll('.user-actions-menu[open]')) menu.open = false;
+});
 const action = async (user, change) => { try { await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify(change) }); await load(); message.className = 'message success'; message.textContent = 'Usuário atualizado.'; } catch(e) { message.className = 'message error'; message.textContent = e.message; } };
 function resetPassword(user) {
  const dialog = document.createElement('dialog');
@@ -27,37 +33,37 @@ function showAccountChange(text, backup) {
  message.textContent = backup?.ok === false ? `${text} ${backup.error}` : text;
 }
 
-function renameUser(user) {
+function editLogin(user) {
  const dialog = document.createElement('dialog');
- dialog.setAttribute('aria-labelledby', 'renameTechnicianTitle');
+ dialog.setAttribute('aria-labelledby', 'editLoginTitle');
  dialog.innerHTML = `<form>
-  <h2 id="renameTechnicianTitle">Editar nome do técnico</h2>
-  <label>Novo nome<input name="name" maxlength="100" required autofocus></label>
-  <p class="muted">O login e a senha continuam os mesmos.</p>
+  <h2 id="editLoginTitle">Editar login</h2>
+  <label>Novo login<input name="username" autocomplete="off" autocapitalize="none" spellcheck="false" pattern="[a-zA-Z0-9._@\\-]{3,80}" maxlength="80" required autofocus></label>
+  <p class="muted">O nome e a senha continuam os mesmos.</p>
   <div class="message error" role="status"></div>
   <div class="dialog-actions">
    <button type="button" class="secondary">Cancelar</button>
-   <button type="submit">Salvar nome</button>
+   <button type="submit">Salvar login</button>
   </div>
  </form>`;
  const form = dialog.querySelector('form');
- const input = form.elements.name;
+ const input = form.elements.username;
  const submit = form.querySelector('[type=submit]');
  const cancel = form.querySelector('[type=button]');
  const feedback = form.querySelector('.message');
- input.value = user.name;
+ input.value = user.username;
  cancel.onclick = () => dialog.close();
  dialog.onclose = () => dialog.remove();
  dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
  form.onsubmit = async event => {
   event.preventDefault();
-  const name = input.value.trim();
-  if (!name) {
-   feedback.textContent = 'Informe o nome do técnico.';
+  const username = input.value.trim().toLowerCase();
+  if (!username) {
+   feedback.textContent = 'Informe o login.';
    input.focus();
    return;
   }
-  if (name === user.name) {
+  if (username === user.username) {
    dialog.close();
    return;
   }
@@ -66,10 +72,10 @@ function renameUser(user) {
   try {
    const { backup } = await App.api('/api/users/' + encodeURIComponent(user.id), {
     method: 'PATCH',
-    body: JSON.stringify({ name })
+    body: JSON.stringify({ username })
    });
    dialog.close();
-   await refreshAfterAccountChange('Nome do técnico atualizado.', backup);
+   await refreshAfterAccountChange('Login atualizado.', backup);
   } catch (error) {
    feedback.textContent = error.message;
   } finally {
@@ -135,21 +141,35 @@ async function load() {
   if (u.role !== 'refused') {
    const report = document.createElement('a'); report.className = 'button secondary'; report.textContent = 'Ver produção'; report.href = '/relatorio-producao.html?userId=' + encodeURIComponent(u.id); box.append(report);
   }
-  const reset = document.createElement('button'); reset.className = 'secondary'; reset.textContent = 'Redefinir senha'; reset.onclick = () => resetPassword(u); box.append(reset);
+  const menu = document.createElement('details'); menu.className = 'user-actions-menu';
+  const trigger = document.createElement('summary'); trigger.className = 'user-actions-trigger'; trigger.setAttribute('aria-label', `Ações de ${u.name}`); trigger.title = `Ações de ${u.name}`;
+  const dots = document.createElement('span'); dots.setAttribute('aria-hidden', 'true'); dots.textContent = '⋯'; trigger.append(dots);
+  const menuItems = document.createElement('div'); menuItems.className = 'user-actions-popover';
+  menu.addEventListener('toggle', () => {
+   if (!menu.open) return;
+   const rect = trigger.getBoundingClientRect();
+   const width = Math.min(240, window.innerWidth - 16);
+   menuItems.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
+   const height = menuItems.scrollHeight;
+   menuItems.style.top = `${rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : Math.max(8, rect.top - height - 4)}px`;
+  });
+  menu.addEventListener('click', event => { if (event.target.closest('button')) menu.open = false; });
+  const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Redefinir senha'; reset.onclick = () => resetPassword(u); menuItems.append(reset);
   if (App.user?.role === 'admin' && u.role === 'user') {
-   const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Editar nome do técnico'; rename.onclick = () => renameUser(u); box.append(rename);
+   const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = 'Editar login'; edit.onclick = () => editLogin(u); menuItems.append(edit);
   }
   if (App.user?.role === 'admin' && u.id !== App.user.id) {
-   const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = u.role === 'user' ? 'Excluir técnico' : 'Excluir usuário'; remove.onclick = () => deleteUser(u, remove); box.append(remove);
+   const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = u.role === 'user' ? 'Excluir técnico' : 'Excluir usuário'; remove.onclick = () => deleteUser(u, remove); menuItems.append(remove);
    const roleActions = { user: 'Tornar técnico', admin: 'Tornar administrador', refused: 'Permitir cadastro de recusadas' };
    for (const [role, label] of Object.entries(roleActions)) {
     if (role === u.role) continue;
-    const button = document.createElement('button'); button.className = 'secondary'; button.textContent = label;
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
     button.onclick = () => { if (confirm(`Alterar o perfil de ${u.name} para ${roleLabels[role]}?`)) action(u, { role }); };
-    box.append(button);
+    menuItems.append(button);
    }
-   const toggle = document.createElement('button'); toggle.className = 'secondary'; toggle.textContent = u.active ? 'Desativar' : 'Reativar'; toggle.onclick = () => { if (confirm(`${u.active ? 'Desativar' : 'Reativar'} o acesso de ${u.name}? Os dados serão preservados.`)) action(u, { active: !u.active }); }; box.append(toggle);
+   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.textContent = u.active ? 'Desativar' : 'Reativar'; toggle.onclick = () => { if (confirm(`${u.active ? 'Desativar' : 'Reativar'} o acesso de ${u.name}? Os dados serão preservados.`)) action(u, { active: !u.active }); }; menuItems.append(toggle);
   }
+  menu.append(trigger, menuItems); box.append(menu);
   actions.append(box); row.append(actions); body.append(row);
  }
 }

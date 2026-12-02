@@ -436,14 +436,17 @@ export async function handleApi(request, env) {
         if (id === user.id && (body.active === false || (body.role && body.role !== 'admin'))) fail(400, 'Você não pode desativar ou retirar o perfil de administrador da própria conta.');
         const role = body.role ?? target.role, active = body.active === undefined ? target.active : Number(body.active === true);
         if (!USER_ROLES.includes(role)) fail(400, 'Perfil inválido.');
+        const username = body.username === undefined ? target.username : String(body.username).trim().toLowerCase();
+        if (body.username !== undefined && !/^[a-z0-9._@-]{3,80}$/.test(username)) fail(400, 'Login deve ter de 3 a 80 caracteres: letras, números, ponto, @, hífen ou sublinhado.');
+        if (username !== target.username && await db.prepare('SELECT id FROM users WHERE username = ?').bind(username).first()) fail(409, 'Esse login já está cadastrado.');
         const name = body.name === undefined ? target.name : String(body.name).trim();
         if (!name || name.length > 100) fail(400, 'Informe um nome de até 100 caracteres.');
         const hash = body.password === undefined ? target.password_hash : await passwordHash(credentials({ ...target, password: body.password }).password);
         await backupBeforeChange(env);
-        const statements = [db.prepare('UPDATE users SET role = ?, active = ?, password_hash = ?, name = ? WHERE id = ?').bind(role, active, hash, name, id)];
+        const statements = [db.prepare('UPDATE users SET username = ?, role = ?, active = ?, password_hash = ?, name = ? WHERE id = ?').bind(username, role, active, hash, name, id)];
         if (name !== target.name) statements.push(db.prepare("UPDATE user_data SET payload = json_set(payload, '$.tecnico', ?), revision = revision + 1, updated_at = ? WHERE user_id = ?").bind(name, now(), id));
         if (body.password !== undefined || role !== target.role || active !== target.active) statements.push(db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id));
-        await db.batch(statements);
+        try { await db.batch(statements); } catch (error) { if (/UNIQUE/i.test(error.message)) fail(409, 'Esse login já está cadastrado.'); throw error; }
         return json({ ok: true, backup: await backupAfterChange(env) });
       }
       if (pathname.startsWith('/api/users/') && request.method === 'DELETE') {

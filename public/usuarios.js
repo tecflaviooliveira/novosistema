@@ -90,14 +90,9 @@ async function refreshAfterAccountChange(text, backup) {
 }
 
 async function deleteUser(user, button) {
-<<<<<<< HEAD
+ if (App.user?.role !== 'admin' || user.id === App.user.id) return;
  const account = user.role === 'user' ? 'o técnico' : 'o usuário';
  if (!confirm(`Excluir ${account} ${user.name}? A conta perderá o acesso e a produção e as O.S. recusadas vinculadas serão removidas. O sistema faz uma cópia de segurança antes da exclusão quando o armazenamento de backups está configurado.`)) return;
-=======
- if (App.user?.role !== 'admin' || user.id === App.user.id) return;
- const label = user.role === 'user' ? 'técnico' : 'usuário';
- if (!confirm(`Excluir o ${label} ${user.name}? O acesso e os dados de produção e O.S. recusadas desta conta serão removidos. Um backup será feito antes da exclusão.`)) return;
->>>>>>> 39b2ef3 (Add admin technician actions)
  button.disabled = true;
  try {
   const { backup } = await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' });

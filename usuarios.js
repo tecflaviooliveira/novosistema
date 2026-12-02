@@ -90,6 +90,7 @@ async function refreshAfterAccountChange(text, backup) {
 }
 
 async function deleteUser(user, button) {
+ if (App.user?.role !== 'admin' || user.id === App.user.id) return;
  const account = user.role === 'user' ? 'o técnico' : 'o usuário';
  if (!confirm(`Excluir ${account} ${user.name}? A conta perderá o acesso e a produção e as O.S. recusadas vinculadas serão removidas. O sistema faz uma cópia de segurança antes da exclusão quando o armazenamento de backups está configurado.`)) return;
  button.disabled = true;
@@ -138,7 +139,7 @@ async function load() {
   if (App.user?.role === 'admin' && u.role === 'user') {
    const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Editar nome do técnico'; rename.onclick = () => renameUser(u); box.append(rename);
   }
-  if (u.id !== App.user.id) {
+  if (App.user?.role === 'admin' && u.id !== App.user.id) {
    const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = u.role === 'user' ? 'Excluir técnico' : 'Excluir usuário'; remove.onclick = () => deleteUser(u, remove); box.append(remove);
    const roleActions = { user: 'Tornar técnico', admin: 'Tornar administrador', refused: 'Permitir cadastro de recusadas' };
    for (const [role, label] of Object.entries(roleActions)) {

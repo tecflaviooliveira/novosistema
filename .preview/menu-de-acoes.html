@@ -1,0 +1,155 @@
+<div class="viz-dotted-background" id="previa-menu-tecnicos">
+  <section class="preview-team" aria-labelledby="previa-equipe">
+    <h2 id="previa-equipe">Equipe</h2>
+    <div class="preview-row">
+      <div>
+        <strong>Marcos Oliveira</strong>
+        <div class="preview-meta">Técnico · Ativo</div>
+      </div>
+      <button class="preview-trigger cursor-interaction" type="button" aria-label="Ações de Marcos Oliveira" aria-controls="previa-acoes" aria-expanded="true"><span aria-hidden="true">⋯</span></button>
+    </div>
+    <div class="preview-menu" id="previa-acoes">
+      <header>
+        <strong>Ações da conta</strong>
+        <div class="preview-meta">Marcos Oliveira</div>
+      </header>
+      <section aria-labelledby="previa-acesso">
+        <h3 id="previa-acesso">Acesso</h3>
+        <button type="button" class="cursor-interaction">Redefinir senha</button>
+        <button type="button" class="cursor-interaction">Editar login</button>
+      </section>
+      <section aria-labelledby="previa-perfil">
+        <h3 id="previa-perfil">Perfil e situação</h3>
+        <button type="button" class="cursor-interaction">Tornar administrador</button>
+        <button type="button" class="cursor-interaction">Permitir cadastro de recusadas</button>
+        <button type="button" class="cursor-interaction">Desativar acesso</button>
+      </section>
+      <section aria-labelledby="previa-exclusao">
+        <h3 id="previa-exclusao">Ação permanente</h3>
+        <button type="button" class="preview-danger cursor-interaction">Excluir técnico</button>
+      </section>
+    </div>
+    <p class="preview-status" role="status"></p>
+  </section>
+</div>
+<style>
+  #previa-menu-tecnicos {
+    --team-surface: light-dark(#fff, #1d282d);
+    --team-ink: light-dark(#172c37, #edf5f7);
+    --team-muted: light-dark(#536973, #b3c6cf);
+    --team-line: light-dark(#d9e4e8, #42565e);
+    --team-accent: light-dark(#136b5c, #8de0cb);
+    --team-hover: light-dark(#e7f2ee, #2a4741);
+    --team-danger: light-dark(#a12635, #ffb2bc);
+    --team-danger-hover: light-dark(#fff0f0, #4b252c);
+    padding: 16px;
+    font: 14px/1.45 'Segoe UI', system-ui, sans-serif;
+    color: var(--team-ink);
+  }
+  #previa-menu-tecnicos *, #previa-menu-tecnicos *::before { box-sizing: border-box; }
+  #previa-menu-tecnicos .preview-team {
+    max-width: 560px;
+    margin: auto;
+    padding: 18px;
+    border: 1px solid var(--team-line);
+    border-radius: 12px;
+    background: var(--team-surface);
+  }
+  #previa-menu-tecnicos h2 { margin: 0 0 12px; font-size: 19px; }
+  #previa-menu-tecnicos .preview-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 0;
+    border-block: 1px solid var(--team-line);
+  }
+  #previa-menu-tecnicos .preview-meta { color: var(--team-muted); font-size: 12px; }
+  #previa-menu-tecnicos button { font: inherit; color: inherit; }
+  #previa-menu-tecnicos .preview-trigger {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--team-line);
+    border-radius: 10px;
+    background: var(--team-surface);
+    font-size: 25px;
+    line-height: 1;
+  }
+  #previa-menu-tecnicos .preview-trigger:hover,
+  #previa-menu-tecnicos .preview-trigger[aria-expanded="true"] {
+    background: var(--team-hover);
+    color: var(--team-accent);
+  }
+  #previa-menu-tecnicos .preview-menu {
+    width: min(100%, 270px);
+    margin: 6px 0 0 auto;
+    padding: 8px;
+    border: 1px solid var(--team-line);
+    border-radius: 12px;
+    background: var(--team-surface);
+    box-shadow: 0 8px 21px light-dark(#172c371a, #0006);
+  }
+  #previa-menu-tecnicos .preview-menu header { padding: 4px 8px 8px; }
+  #previa-menu-tecnicos .preview-menu section {
+    padding-top: 7px;
+    border-top: 1px solid var(--team-line);
+  }
+  #previa-menu-tecnicos h3 {
+    margin: 0 8px 3px;
+    color: var(--team-muted);
+    font-size: 11px;
+    letter-spacing: .055em;
+    text-transform: uppercase;
+  }
+  #previa-menu-tecnicos .preview-menu button {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    text-align: left;
+  }
+  #previa-menu-tecnicos .preview-menu button:hover { background: var(--team-hover); }
+  #previa-menu-tecnicos .preview-menu button.preview-danger { color: var(--team-danger); }
+  #previa-menu-tecnicos .preview-menu button.preview-danger:hover { background: var(--team-danger-hover); }
+  #previa-menu-tecnicos .preview-status { margin: 10px 0 0; color: var(--team-muted); }
+  #previa-menu-tecnicos .preview-status:empty { margin: 0; }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('previa-menu-tecnicos');
+    const trigger = root.querySelector('.preview-trigger');
+    const menu = root.querySelector('.preview-menu');
+    const status = root.querySelector('.preview-status');
+
+    function setOpen(open) {
+      menu.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+    }
+
+    trigger.addEventListener('click', () => {
+      status.textContent = '';
+      setOpen(menu.hidden);
+    });
+
+    root.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !menu.hidden) {
+        setOpen(false);
+        trigger.focus();
+      }
+    });
+
+    menu.querySelectorAll('button').forEach(button => {
+      button.addEventListener('click', () => {
+        status.textContent = 'Ação simulada: ' + button.textContent.trim() + '.';
+        setOpen(false);
+        trigger.focus();
+      });
+    });
+  })();
+</script>

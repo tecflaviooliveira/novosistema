@@ -17,8 +17,36 @@ document.addEventListener('click', event => {
  for (const menu of document.querySelectorAll('.user-actions-menu[open]')) if (!menu.contains(event.target)) menu.open = false;
 });
 document.addEventListener('keydown', event => {
- if (event.key === 'Escape') for (const menu of document.querySelectorAll('.user-actions-menu[open]')) menu.open = false;
+ if (event.key === 'Escape') for (const menu of document.querySelectorAll('.user-actions-menu[open]')) {
+  menu.open = false;
+  menu.querySelector('.user-actions-trigger')?.focus({ preventScroll: true });
+ }
 });
+function positionUserActionMenu(menu) {
+ const trigger = menu.querySelector('.user-actions-trigger');
+ const menuItems = menu.querySelector('.user-actions-popover');
+ const rect = trigger.getBoundingClientRect();
+ if (rect.bottom < 0 || rect.top > window.innerHeight) {
+  menu.open = false;
+  return;
+ }
+ const gutter = 8;
+ const width = Math.min(264, window.innerWidth - gutter * 2);
+ menuItems.style.width = `${width}px`;
+ menuItems.style.maxHeight = `${Math.max(120, window.innerHeight - gutter * 2)}px`;
+ const height = Math.min(menuItems.scrollHeight, window.innerHeight - gutter * 2);
+ const below = window.innerHeight - rect.bottom - gutter;
+ const above = rect.top - gutter;
+ const top = below >= height + 8 || below >= above ? rect.bottom + 4 : Math.max(gutter, rect.top - height - 4);
+ menuItems.style.left = `${Math.max(gutter, Math.min(rect.right - width, window.innerWidth - width - gutter))}px`;
+ menuItems.style.top = `${top}px`;
+}
+function repositionOpenUserActionMenus(event) {
+ if (event?.target?.closest?.('.user-actions-popover')) return;
+ for (const menu of document.querySelectorAll('.user-actions-menu[open]')) positionUserActionMenu(menu);
+}
+window.addEventListener('resize', repositionOpenUserActionMenus);
+document.addEventListener('scroll', repositionOpenUserActionMenus, true);
 const action = async (user, change) => { try { await App.api('/api/users/' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify(change) }); await load(); message.className = 'message success'; message.textContent = 'Usuário atualizado.'; } catch(e) { message.className = 'message error'; message.textContent = e.message; } };
 function resetPassword(user) {
  const dialog = document.createElement('dialog');
@@ -142,32 +170,50 @@ async function load() {
    const report = document.createElement('a'); report.className = 'button secondary'; report.textContent = 'Ver produção'; report.href = '/relatorio-producao.html?userId=' + encodeURIComponent(u.id); box.append(report);
   }
   const menu = document.createElement('details'); menu.className = 'user-actions-menu';
-  const trigger = document.createElement('summary'); trigger.className = 'user-actions-trigger'; trigger.setAttribute('aria-label', `Ações de ${u.name}`); trigger.title = `Ações de ${u.name}`;
+  const trigger = document.createElement('summary'); trigger.className = 'user-actions-trigger'; trigger.setAttribute('aria-label', `Abrir ações de ${u.name}`); trigger.title = `Ações de ${u.name}`;
   const dots = document.createElement('span'); dots.setAttribute('aria-hidden', 'true'); dots.textContent = '⋯'; trigger.append(dots);
   const menuItems = document.createElement('div'); menuItems.className = 'user-actions-popover';
+  const menuHeader = document.createElement('div'); menuHeader.className = 'user-actions-popover-header';
+  const menuTitle = document.createElement('strong'); menuTitle.textContent = 'Ações da conta';
+  const menuUser = document.createElement('span'); menuUser.textContent = u.name;
+  menuHeader.append(menuTitle, menuUser); menuItems.append(menuHeader);
+  const createGroup = label => {
+   const group = document.createElement('section'); group.className = 'user-actions-group'; group.setAttribute('aria-label', label);
+   const heading = document.createElement('h3'); heading.textContent = label; group.append(heading); menuItems.append(group); return group;
+  };
+  const addAction = (group, label, onclick, variant = '') => {
+   const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
+   if (variant) button.className = variant;
+   button.onclick = onclick; group.append(button); return button;
+  };
   menu.addEventListener('toggle', () => {
    if (!menu.open) return;
-   const rect = trigger.getBoundingClientRect();
-   const width = Math.min(240, window.innerWidth - 16);
-   menuItems.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
-   const height = menuItems.scrollHeight;
-   menuItems.style.top = `${rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : Math.max(8, rect.top - height - 4)}px`;
+   for (const other of document.querySelectorAll('.user-actions-menu[open]')) if (other !== menu) other.open = false;
+   positionUserActionMenu(menu);
+   menuItems.querySelector('button')?.focus({ preventScroll: true });
   });
-  menu.addEventListener('click', event => { if (event.target.closest('button')) menu.open = false; });
-  const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Redefinir senha'; reset.onclick = () => resetPassword(u); menuItems.append(reset);
+  menu.addEventListener('click', event => {
+   if (!event.target.closest('button')) return;
+   menu.open = false;
+   trigger.focus({ preventScroll: true });
+  });
+  const accessGroup = createGroup('Acesso');
+  addAction(accessGroup, 'Redefinir senha', () => resetPassword(u));
   if (App.user?.role === 'admin' && u.role === 'user') {
-   const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = 'Editar login'; edit.onclick = () => editLogin(u); menuItems.append(edit);
+   addAction(accessGroup, 'Editar login', () => editLogin(u));
   }
   if (App.user?.role === 'admin' && u.id !== App.user.id) {
-   const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = u.role === 'user' ? 'Excluir técnico' : 'Excluir usuário'; remove.onclick = () => deleteUser(u, remove); menuItems.append(remove);
+   const profileGroup = createGroup('Perfil e situação');
    const roleActions = { user: 'Tornar técnico', admin: 'Tornar administrador', refused: 'Permitir cadastro de recusadas' };
    for (const [role, label] of Object.entries(roleActions)) {
     if (role === u.role) continue;
-    const button = document.createElement('button'); button.type = 'button'; button.textContent = label;
-    button.onclick = () => { if (confirm(`Alterar o perfil de ${u.name} para ${roleLabels[role]}?`)) action(u, { role }); };
-    menuItems.append(button);
+    addAction(profileGroup, label, () => { if (confirm(`Alterar o perfil de ${u.name} para ${roleLabels[role]}?`)) action(u, { role }); });
    }
-   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.textContent = u.active ? 'Desativar' : 'Reativar'; toggle.onclick = () => { if (confirm(`${u.active ? 'Desativar' : 'Reativar'} o acesso de ${u.name}? Os dados serão preservados.`)) action(u, { active: !u.active }); }; menuItems.append(toggle);
+   addAction(profileGroup, u.active ? 'Desativar acesso' : 'Reativar acesso', () => {
+    if (confirm(`${u.active ? 'Desativar' : 'Reativar'} o acesso de ${u.name}? Os dados serão preservados.`)) action(u, { active: !u.active });
+   });
+   const criticalGroup = createGroup('Ação permanente');
+   addAction(criticalGroup, u.role === 'user' ? 'Excluir técnico' : 'Excluir usuário', button => deleteUser(u, button), 'danger');
   }
   menu.append(trigger, menuItems); box.append(menu);
   actions.append(box); row.append(actions); body.append(row);

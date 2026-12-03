@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="900" viewBox="0 0 1360 900" role="img" aria-labelledby="title description">
+  <title id="title">Prévia do menu de ações do técnico</title>
+  <desc id="description">Uma tabela da equipe com o menu de ações aberto, dividido em acesso, perfil e situação, e ação permanente.</desc>
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#172c37" flood-opacity=".18"/>
+    </filter>
+  </defs>
+  <rect width="1360" height="900" fill="#f4f7f8"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#18323d">
+    <text x="120" y="69" font-size="12" font-weight="700" letter-spacing="2.4" fill="#167567">ADMINISTRAÇÃO</text>
+    <text x="120" y="119" font-size="31" font-weight="700" letter-spacing="-.5">Técnicos e produção</text>
+    <text x="120" y="151" font-size="15" fill="#61737b">Cadastre acessos e consulte os resultados de cada pessoa da equipe.</text>
+
+    <rect x="120" y="190" width="1120" height="510" rx="13" fill="#ffffff" stroke="#dce5e8"/>
+    <text x="148" y="232" font-size="19" font-weight="700">Equipe</text>
+
+    <line x1="148" y1="266" x2="1212" y2="266" stroke="#dce5e8"/>
+    <g font-size="11" font-weight="700" letter-spacing="1.1" fill="#70828a">
+      <text x="148" y="294">USUÁRIO</text>
+      <text x="432" y="294">PERFIL</text>
+      <text x="630" y="294">SITUAÇÃO</text>
+      <text x="752" y="294">O.S. DE PRODUÇÃO</text>
+      <text x="940" y="294">O.S. RECUSADAS</text>
+      <text x="1098" y="294">AÇÕES</text>
+    </g>
+    <line x1="148" y1="314" x2="1212" y2="314" stroke="#e5ebed"/>
+    <g font-size="14">
+      <text x="148" y="353" font-weight="600">Marcos Oliveira (marcos)</text>
+      <text x="432" y="353">Técnico</text>
+      <text x="630" y="353">Ativo</text>
+      <text x="800" y="353">128</text>
+      <text x="1000" y="353">4</text>
+    </g>
+    <rect x="1052" y="328" width="118" height="38" rx="8" fill="#e7eef1"/>
+    <text x="1111" y="352" text-anchor="middle" font-size="12" font-weight="600">Ver produção</text>
+    <rect x="1179" y="326" width="40" height="40" rx="10" fill="#e7f2ee" stroke="#b7d8d0"/>
+    <text x="1199" y="353" text-anchor="middle" font-size="25" fill="#167567">⋯</text>
+    <line x1="148" y1="390" x2="1212" y2="390" stroke="#e5ebed"/>
+
+    <g filter="url(#shadow)">
+      <rect x="878" y="382" width="302" height="454" rx="13" fill="#ffffff" stroke="#dce5e8"/>
+      <text x="898" y="411" font-size="13" font-weight="700">Ações da conta</text>
+      <text x="898" y="433" font-size="12" fill="#61737b">Marcos Oliveira</text>
+      <line x1="898" y1="449" x2="1160" y2="449" stroke="#dce5e8"/>
+
+      <text x="908" y="473" font-size="10" font-weight="700" letter-spacing="1" fill="#71828a">ACESSO</text>
+      <rect x="898" y="482" width="262" height="40" rx="7" fill="#ffffff"/>
+      <text x="910" y="507" font-size="13">Redefinir senha</text>
+      <rect x="898" y="524" width="262" height="40" rx="7" fill="#ffffff"/>
+      <text x="910" y="549" font-size="13">Editar login</text>
+      <line x1="898" y1="573" x2="1160" y2="573" stroke="#dce5e8"/>
+
+      <text x="908" y="598" font-size="10" font-weight="700" letter-spacing="1" fill="#71828a">PERFIL E SITUAÇÃO</text>
+      <rect x="898" y="607" width="262" height="40" rx="7" fill="#ffffff"/>
+      <text x="910" y="632" font-size="13">Tornar administrador</text>
+      <rect x="898" y="649" width="262" height="40" rx="7" fill="#ffffff"/>
+      <text x="910" y="674" font-size="13">Permitir cadastro de recusadas</text>
+      <rect x="898" y="691" width="262" height="40" rx="7" fill="#ffffff"/>
+      <text x="910" y="716" font-size="13">Desativar acesso</text>
+      <line x1="898" y1="740" x2="1160" y2="740" stroke="#dce5e8"/>
+
+      <text x="908" y="765" font-size="10" font-weight="700" letter-spacing="1" fill="#71828a">AÇÃO PERMANENTE</text>
+      <rect x="898" y="774" width="262" height="40" rx="7" fill="#fff0f0"/>
+      <text x="910" y="799" font-size="13" fill="#a12635">Excluir técnico</text>
+    </g>
+  </g>
+</svg>

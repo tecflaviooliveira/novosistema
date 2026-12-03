@@ -1,0 +1,83 @@
+.actions {
+  align-items: center;
+}
+
+.user-actions-menu {
+  position: static;
+}
+
+.user-actions-trigger {
+  display: grid;
+  place-items: center;
+  list-style: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #40565d;
+  border-radius: 10px;
+  background: #1b282e;
+  color: #8de0cb;
+  cursor: pointer;
+  font-size: 25px;
+  line-height: 1;
+}
+
+.user-actions-trigger::-webkit-details-marker { display: none; }
+.user-actions-trigger::marker { content: ""; }
+.user-actions-trigger:hover,
+.user-actions-menu[open] .user-actions-trigger { background: #2b4741; color: #8de0cb; }
+.user-actions-trigger:focus-visible,
+.actions .user-actions-popover button:focus-visible { outline: 3px solid #8de0cb; outline-offset: 2px; }
+
+.user-actions-popover {
+  position: fixed;
+  z-index: 100;
+  display: grid;
+  gap: 5px;
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid #40565d;
+  border-radius: 12px;
+  background: #1b282e;
+  color: #f2f7f8;
+  box-shadow: 0 14px 36px #172c3740;
+}
+
+.user-actions-menu:not([open]) .user-actions-popover { display: none; }
+.user-actions-popover-header {
+  display: grid;
+  gap: 3px;
+  padding: 6px 9px 10px;
+  border-bottom: 1px solid #40565d;
+}
+.user-actions-popover-header strong { color: #f2f7f8; font-size: 14px; }
+.user-actions-popover-header span { color: #b3c6cf; font-size: 12px; overflow-wrap: anywhere; }
+.user-actions-group { display: grid; gap: 2px; padding-top: 7px; }
+.user-actions-group + .user-actions-group { border-top: 1px solid #40565d; }
+.user-actions-group h3 {
+  margin: 0 9px 3px;
+  color: #b3c6cf;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.actions .user-actions-popover button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #f2f7f8;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+.actions .user-actions-popover button:hover { background: #2b4741; filter: none; }
+.actions .user-actions-popover button.danger { color: #ff9da9; }
+.actions .user-actions-popover button.danger:hover { background: #4b252c; }

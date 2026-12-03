@@ -31,7 +31,7 @@ function positionUserActionMenu(menu) {
   return;
  }
  const gutter = 8;
- const width = Math.min(264, window.innerWidth - gutter * 2);
+ const width = Math.min(300, window.innerWidth - gutter * 2);
  menuItems.style.width = `${width}px`;
  menuItems.style.maxHeight = `${Math.max(120, window.innerHeight - gutter * 2)}px`;
  const height = Math.min(menuItems.scrollHeight, window.innerHeight - gutter * 2);
@@ -196,7 +196,7 @@ async function load() {
    if (!event.target.closest('button')) return;
    menu.open = false;
    trigger.focus({ preventScroll: true });
-  });
+  }, true);
   const accessGroup = createGroup('Acesso');
   addAction(accessGroup, 'Redefinir senha', () => resetPassword(u));
   if (App.user?.role === 'admin' && u.role === 'user') {
@@ -213,7 +213,7 @@ async function load() {
     if (confirm(`${u.active ? 'Desativar' : 'Reativar'} o acesso de ${u.name}? Os dados serão preservados.`)) action(u, { active: !u.active });
    });
    const criticalGroup = createGroup('Ação permanente');
-   addAction(criticalGroup, u.role === 'user' ? 'Excluir técnico' : 'Excluir usuário', button => deleteUser(u, button), 'danger');
+   addAction(criticalGroup, u.role === 'user' ? 'Excluir técnico' : 'Excluir usuário', event => deleteUser(u, event.currentTarget), 'danger');
   }
   menu.append(trigger, menuItems); box.append(menu);
   actions.append(box); row.append(actions); body.append(row);

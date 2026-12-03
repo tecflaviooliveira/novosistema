@@ -138,13 +138,17 @@ async function deleteUser(user, button) {
   button.disabled = false;
  }
 }
-function renderProductionRanking(users) {
- const { rows, total, leaders } = getProductionRanking(users);
+function renderProductionRanking(users, month) {
+ const monthlyUsers = users.map(user => {
+  const report = (user.monthlyReports || []).find(item => item.key === month);
+  return { ...user, total: report?.total || 0, totalValue: (Number(report?.taxaTotal) || 0) + (Number(report?.aprovadaTotal) || 0) };
+ });
+ const { rows, total, leaders } = getProductionRanking(monthlyUsers);
  const number = new Intl.NumberFormat('pt-BR');
  const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
  const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
  const summary = document.getElementById('productionRankingSummary');
- summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !total ? 'Ainda não há valor de produção registrado pelos técnicos.' : leaders.length === 1 ? `Maior valor de produção: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor de produção: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
+ summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !month ? 'Ainda não há produção registrada.' : !total ? 'Não há valor de produção registrado neste mês.' : leaders.length === 1 ? `Maior valor no mês: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor do mês: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
  const body = document.getElementById('productionRankingBody'); body.replaceChildren();
  for (const user of rows) {
   const row = document.createElement('tr');
@@ -153,12 +157,28 @@ function renderProductionRanking(users) {
   }
   body.append(row);
  }
- document.getElementById('productionRankingTable').hidden = !rows.length;
+ document.getElementById('productionRankingTable').hidden = !rows.length || !month;
+}
+function updateProductionRanking(users) {
+ const select = document.getElementById('productionRankingMonth');
+ const previous = select.value;
+ const months = [...new Set(users.filter(user => user.role === 'user').flatMap(user => (user.monthlyReports || []).map(report => report.key)).filter(key => /^\d{4}-(0[1-9]|1[0-2])$/.test(key)))].sort().reverse();
+ select.replaceChildren();
+ for (const key of months) {
+  const option = document.createElement('option');
+  option.value = key;
+  option.textContent = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${key}-01T00:00:00Z`));
+  select.append(option);
+ }
+ select.disabled = !months.length;
+ if (months.includes(previous)) select.value = previous;
+ select.onchange = () => renderProductionRanking(users, select.value);
+ renderProductionRanking(users, select.value);
 }
 async function load() {
  const { users, monthlyBudgets } = await App.api('/api/users?monthlyBudgets=1');
  renderMonthlyBudgets(monthlyBudgets);
- renderProductionRanking(users);
+ updateProductionRanking(users);
  document.getElementById('userCount').textContent = users.filter(user => user.role === 'user').length;
  document.getElementById('totalCount').textContent = users.reduce((s, u) => s + u.total, 0);
  const body = document.getElementById('usersBody'); body.replaceChildren();

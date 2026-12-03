@@ -411,6 +411,9 @@ export async function handleApi(request, env) {
           FROM users u LEFT JOIN user_data d ON d.user_id = u.id ORDER BY u.name`).all();
         const users = rows.results.map(u => ({ ...publicUser(u), total: u.total, totalValue: u.totalValue, refusedTotal: u.refusedTotal }));
         if (searchParams.get('monthlyBudgets') === '1') {
+          const monthlyRows = await db.prepare(`SELECT user_id, json_extract(payload, '$.monthlyReports') AS reports FROM user_data`).all();
+          const reportsByUser = new Map(monthlyRows.results.map(row => [row.user_id, JSON.parse(row.reports || '[]')]));
+          for (const account of users) account.monthlyReports = reportsByUser.get(account.id) || [];
           return json({ users, monthlyBudgets: await readMonthlyBudgets(db) });
         }
         return json({ users });

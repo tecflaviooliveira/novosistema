@@ -206,6 +206,12 @@ test('administrator user comparison returns the report value without double coun
   assert.equal(overview.data.users.find(user => user.id === empty.data.user.id).totalValue, 0);
   const report = (await f.request('/api/data?userId=' + created.data.user.id, undefined, admin.cookie)).data;
   assert.equal(production.totalValue, report.monthlyReports.reduce((sum, month) => sum + month.taxaTotal + month.aprovadaTotal, 0));
+  const monthlyOverview = await f.request('/api/users?monthlyBudgets=1', undefined, admin.cookie);
+  const monthlyProduction = monthlyOverview.data.users.find(user => user.id === created.data.user.id);
+  assert.deepEqual(monthlyProduction.monthlyReports.map(month => [month.key, month.total, month.taxaTotal + month.aprovadaTotal]), [
+   ['2026-10', 1, 100], ['2026-11', 5, 310]
+  ]);
+  assert.deepEqual(monthlyOverview.data.users.find(user => user.id === empty.data.user.id).monthlyReports, []);
   // Edits and deletions must be reflected without retaining stale amounts.
   assert.equal((await f.request('/api/data', { records: [{ ...records[2], valor: 0.3 }], archivedRecords: [], revision: 1 }, producer.cookie)).status, 200);
   overview = await f.request('/api/users', undefined, admin.cookie);

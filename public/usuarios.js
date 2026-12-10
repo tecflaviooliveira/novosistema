@@ -157,6 +157,19 @@ function renderProductionRanking(users, month) {
   }
   body.append(row);
  }
+ const footer = body.closest('table').createTFoot();
+ footer.replaceChildren();
+ const count = rows.reduce((sum, user) => sum + user.total, 0);
+ const totals = footer.insertRow();
+ totals.style.fontWeight = 'bold';
+ const label = document.createElement('th');
+ label.scope = 'row';
+ label.colSpan = 2;
+ label.textContent = 'Total geral';
+ totals.append(label);
+ for (const value of [currency.format(total), number.format(count), total ? '100%' : '—']) {
+  totals.insertCell().textContent = value;
+ }
  document.getElementById('productionRankingTable').hidden = !rows.length || !month;
 }
 function updateProductionRanking(users) {

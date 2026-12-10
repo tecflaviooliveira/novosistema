@@ -168,7 +168,7 @@ function renderProductionRanking(users, month) {
  const label = document.createElement('th');
  label.scope = 'row';
  label.colSpan = 2;
- label.textContent = 'Total geral (meta de R$ 100.000)';
+ label.textContent = '% da meta mensal de 100.000';
  totals.append(label);
  for (const value of [currency.format(total), number.format(count), goalProgress(total, teamGoal)]) {
   totals.insertCell().textContent = value;

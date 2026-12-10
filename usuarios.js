@@ -146,7 +146,7 @@ function renderProductionRanking(users, month) {
  const { rows, total, leaders } = getProductionRanking(monthlyUsers);
  const number = new Intl.NumberFormat('pt-BR');
  const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
- const monthlyGoal = 80000;
+ const monthlyGoal = 100000;
  const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
  const goalProgress = value => percent.format(value / monthlyGoal * 100) + '%';
  const summary = document.getElementById('productionRankingSummary');

@@ -146,15 +146,16 @@ function renderProductionRanking(users, month) {
  const { rows, total, leaders } = getProductionRanking(monthlyUsers);
  const number = new Intl.NumberFormat('pt-BR');
  const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
- const monthlyGoal = 100000;
+ const technicianGoal = 25000;
+ const teamGoal = 100000;
  const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
- const goalProgress = value => percent.format(value / monthlyGoal * 100) + '%';
+ const goalProgress = (value, goal) => percent.format(value / goal * 100) + '%';
  const summary = document.getElementById('productionRankingSummary');
  summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !month ? 'Ainda não há produção registrada.' : !total ? 'Não há valor de produção registrado neste mês.' : leaders.length === 1 ? `Maior valor no mês: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor do mês: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
  const body = document.getElementById('productionRankingBody'); body.replaceChildren();
  for (const user of rows) {
   const row = document.createElement('tr');
-  for (const value of [total ? `${user.position}º` : '—', `${user.name} (${user.username})${user.active ? '' : ' · Inativo'}`, currency.format(user.totalValue), number.format(user.total), `${goalProgress(user.totalValue)}`]) {
+  for (const value of [total ? `${user.position}º` : '—', `${user.name} (${user.username})${user.active ? '' : ' · Inativo'}`, currency.format(user.totalValue), number.format(user.total), goalProgress(user.totalValue, technicianGoal)]) {
    const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
   }
   body.append(row);
@@ -167,9 +168,9 @@ function renderProductionRanking(users, month) {
  const label = document.createElement('th');
  label.scope = 'row';
  label.colSpan = 2;
- label.textContent = 'Total geral';
+ label.textContent = 'Total geral (meta de R$ 100.000)';
  totals.append(label);
- for (const value of [currency.format(total), number.format(count), goalProgress(total)]) {
+ for (const value of [currency.format(total), number.format(count), goalProgress(total, teamGoal)]) {
   totals.insertCell().textContent = value;
  }
  document.getElementById('productionRankingTable').hidden = !rows.length || !month;

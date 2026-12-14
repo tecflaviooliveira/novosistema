@@ -10,3 +10,16 @@ export function getProductionRanking(users) {
   });
   return { rows, total: totalCents / 100, leaders: totalCents ? rows.filter(user => user.position === 1) : [] };
 }
+
+export function productionInRange(users, start, end, weekdaysOnly) {
+  return users.map(user => {
+    let total = 0, totalValue = 0;
+    for (const [date, report] of Object.entries(user.dailyReports || {})) {
+      if (date < start || date > end) continue;
+      if (weekdaysOnly && [0, 6].includes(new Date(date).getUTCDay())) continue;
+      total += report.total;
+      totalValue += report.taxaTotal + report.aprovadaTotal;
+    }
+    return { ...user, total, totalValue };
+  });
+}

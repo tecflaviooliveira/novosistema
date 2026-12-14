@@ -212,15 +212,9 @@ test('administrator user comparison returns the report value without double coun
    ['2026-10', 1, 100], ['2026-11', 5, 310]
   ]);
   assert.deepEqual(monthlyOverview.data.users.find(user => user.id === empty.data.user.id).monthlyReports, []);
-  // October starts on Thursday. November starts on Sunday and ends on Monday.
-  assert.deepEqual(monthlyProduction.monthlyReports[0].weeks[1],
-   { start: 1, end: 9, total: 1, taxaTotal: 100, aprovadaTotal: 0 });
-  assert.deepEqual(monthlyProduction.monthlyReports[1].weeks, {
-   1: { start: 2, end: 6, total: 1, taxaTotal: 0, aprovadaTotal: 0 },
-   2: { start: 9, end: 13, total: 1, taxaTotal: 0, aprovadaTotal: 274.75 },
-   3: { start: 16, end: 20, total: 0, taxaTotal: 0, aprovadaTotal: 0 },
-   4: { start: 23, end: 30, total: 1, taxaTotal: 0, aprovadaTotal: 0 }
-  });
+  assert.deepEqual(monthlyProduction.dailyReports['2026-11-01'], { total: 1, taxaTotal: 35.25, aprovadaTotal: 0 });
+  assert.deepEqual(monthlyProduction.dailyReports['2026-11-09'], { total: 1, taxaTotal: 0, aprovadaTotal: 274.75 });
+  assert.equal(Object.keys(monthlyProduction.dailyReports).length, 6);
   // Edits and deletions must be reflected without retaining stale amounts.
   assert.equal((await f.request('/api/data', { records: [{ ...records[2], valor: 0.3 }], archivedRecords: [], revision: 1 }, producer.cookie)).status, 200);
   overview = await f.request('/api/users', undefined, admin.cookie);

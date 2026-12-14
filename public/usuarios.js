@@ -1,5 +1,5 @@
 import { App, roleLabels } from '/app.js';
-import { getProductionRanking } from '/production-ranking.js';
+import { getProductionRanking, productionInRange } from '/production-ranking.js?v=dates1';
 import { renderMonthlyBudgets } from '/monthly-budgets.js';
 const message = document.getElementById('usersMessage');
 function selectAdminSection() {
@@ -138,25 +138,20 @@ async function deleteUser(user, button) {
   button.disabled = false;
  }
 }
-function renderProductionRanking(users, month, week) {
- const monthlyUsers = users.map(user => {
-  const monthlyReport = (user.monthlyReports || []).find(item => item.key === month);
-  const report = week ? monthlyReport?.weeks?.[week] : monthlyReport;
-  return { ...user, total: report?.total || 0, totalValue: (Number(report?.taxaTotal) || 0) + (Number(report?.aprovadaTotal) || 0) };
- });
- const { rows, total, leaders } = getProductionRanking(monthlyUsers);
+function renderProductionRanking(users, start, end, weekdaysOnly) {
+ const { rows, total, leaders } = getProductionRanking(productionInRange(users, start, end, weekdaysOnly));
  const number = new Intl.NumberFormat('pt-BR');
  const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
- const technicianGoal = 25000;
+
  const teamGoal = 100000;
  const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
  const goalProgress = (value, goal) => percent.format(value / goal * 100) + '%';
  const summary = document.getElementById('productionRankingSummary');
- summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !month ? 'Ainda não há produção registrada.' : !total ? 'Não há valor de produção registrado neste período.' : leaders.length === 1 ? `Maior valor no período: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor do período: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
+ summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !start ? 'Ainda não há produção registrada.' : !total ? 'Não há valor de produção registrado neste período.' : leaders.length === 1 ? `Maior valor no período: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor do período: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
  const body = document.getElementById('productionRankingBody'); body.replaceChildren();
  for (const user of rows) {
   const row = document.createElement('tr');
-  for (const value of [total ? `${user.position}º` : '—', `${user.name} (${user.username})${user.active ? '' : ' · Inativo'}`, currency.format(user.totalValue), number.format(user.total), goalProgress(user.totalValue, technicianGoal)]) {
+  for (const value of [total ? `${user.position}º` : '—', `${user.name} (${user.username})${user.active ? '' : ' · Inativo'}`, currency.format(user.totalValue), number.format(user.total), '----']) {
    const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
   }
   body.append(row);
@@ -169,12 +164,14 @@ function renderProductionRanking(users, month, week) {
  const label = document.createElement('th');
  label.scope = 'row';
  label.colSpan = 2;
+ label.textContent = '----';
+ label.style.textAlign = 'center';
  label.setAttribute('aria-label', 'Total geral');
  totals.append(label);
  for (const value of [currency.format(total), number.format(count), goalProgress(total, teamGoal)]) {
   totals.insertCell().textContent = value;
  }
- document.getElementById('productionRankingTable').hidden = !rows.length || !month;
+ document.getElementById('productionRankingTable').hidden = !rows.length || !start;
 }
 function updateProductionRanking(users) {
  const select = document.getElementById('productionRankingMonth');
@@ -189,24 +186,50 @@ function updateProductionRanking(users) {
  }
  select.disabled = !months.length;
  if (months.includes(previous)) select.value = previous;
- const week = document.getElementById('productionRankingWeek');
- const render = () => renderProductionRanking(users, select.value, week.value);
- function updateWeeks(previousWeek) {
-  week.replaceChildren(new Option('Mês completo', ''));
-  week.disabled = !select.value;
-  if (select.value) {
-   const report = users.flatMap(user => user.monthlyReports || []).find(item => item.key === select.value);
-   for (const [index, { start, end }] of Object.entries(report?.weeks || {})) {
-    const range = start === end ? 'dia ' + start : 'dias ' + start + ' a ' + end;
-    week.add(new Option(index + 'ª semana (' + range + ')', index));
-   }
-   if (previousWeek && Number(previousWeek) < week.options.length) week.value = previousWeek;
+ const start = document.getElementById('rankingStart');
+ const end = document.getElementById('rankingEnd');
+ const weekdays = document.getElementById('rankingWeekdays');
+ const reset = document.getElementById('rankingReset');
+ const custom = new Option('Período personalizado', '');
+ select.add(custom);
+ for (const control of [start, end, weekdays, reset]) control.disabled = !months.length;
+ function render() {
+  let error = '';
+  if (months.length) {
+   if (!start.value || !end.value) error = 'Preencha as duas datas.';
+   else if (start.value > end.value) error = 'A data final deve ser igual ou posterior à inicial.';
+   else if (users.some(u => u.role === 'user' && !u.dailyReports)) error = 'Dados diários indisponíveis. Atualize o comparativo.';
   }
+  if (error) {
+   document.getElementById('productionRankingSummary').textContent = error;
+   document.getElementById('productionRankingTable').hidden = true;
+   return;
+  }
+  renderProductionRanking(users, start.value, end.value, weekdays.checked);
+ }
+ function fullMonth(key) {
+  select.value = key;
+  start.value = key ? key + '-01' : '';
+  end.value = key ? new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5)), 0)).toISOString().slice(0, 10) : '';
+  weekdays.checked = false;
   render();
  }
- week.onchange = render;
- select.onchange = () => updateWeeks('');
- updateWeeks(previous === select.value ? week.value : '');
+ function changeDates() {
+  if (select.value) weekdays.checked = true;
+  select.value = '';
+  render();
+ }
+ start.oninput = end.oninput = changeDates;
+ weekdays.onchange = () => { select.value = ''; render(); };
+ select.onchange = () => {
+  if (select.value) fullMonth(select.value);
+  else { weekdays.checked = true; start.focus(); render(); }
+ };
+ reset.onclick = () => fullMonth(months.includes(start.value.slice(0, 7)) ? start.value.slice(0, 7) : months[0]);
+ if (months.length && !previous && (start.value || end.value)) {
+  select.value = '';
+  render();
+ } else fullMonth(select.value);
 }
 async function load() {
  const { users, monthlyBudgets } = await App.api('/api/users?monthlyBudgets=1');

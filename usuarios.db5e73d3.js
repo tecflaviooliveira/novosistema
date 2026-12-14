@@ -138,9 +138,10 @@ async function deleteUser(user, button) {
   button.disabled = false;
  }
 }
-function renderProductionRanking(users, month) {
+function renderProductionRanking(users, month, week) {
  const monthlyUsers = users.map(user => {
-  const report = (user.monthlyReports || []).find(item => item.key === month);
+  const monthlyReport = (user.monthlyReports || []).find(item => item.key === month);
+  const report = week ? monthlyReport?.weeks?.[week] : monthlyReport;
   return { ...user, total: report?.total || 0, totalValue: (Number(report?.taxaTotal) || 0) + (Number(report?.aprovadaTotal) || 0) };
  });
  const { rows, total, leaders } = getProductionRanking(monthlyUsers);
@@ -151,7 +152,7 @@ function renderProductionRanking(users, month) {
  const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
  const goalProgress = (value, goal) => percent.format(value / goal * 100) + '%';
  const summary = document.getElementById('productionRankingSummary');
- summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !month ? 'Ainda não há produção registrada.' : !total ? 'Não há valor de produção registrado neste mês.' : leaders.length === 1 ? `Maior valor no mês: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor do mês: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
+ summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !month ? 'Ainda não há produção registrada.' : !total ? 'Não há valor de produção registrado neste período.' : leaders.length === 1 ? `Maior valor no período: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor do período: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
  const body = document.getElementById('productionRankingBody'); body.replaceChildren();
  for (const user of rows) {
   const row = document.createElement('tr');
@@ -190,8 +191,24 @@ function updateProductionRanking(users) {
  }
  select.disabled = !months.length;
  if (months.includes(previous)) select.value = previous;
- select.onchange = () => renderProductionRanking(users, select.value);
- renderProductionRanking(users, select.value);
+ const week = document.getElementById('productionRankingWeek');
+ const render = () => renderProductionRanking(users, select.value, week.value);
+ function updateWeeks(previousWeek) {
+  week.replaceChildren(new Option('Mês completo', ''));
+  week.disabled = !select.value;
+  if (select.value) {
+   const report = users.flatMap(user => user.monthlyReports || []).find(item => item.key === select.value);
+   for (const [index, { start, end }] of Object.entries(report?.weeks || {})) {
+    const range = start === end ? 'dia ' + start : 'dias ' + start + ' a ' + end;
+    week.add(new Option(index + 'ª semana (' + range + ')', index));
+   }
+   if (previousWeek && Number(previousWeek) < week.options.length) week.value = previousWeek;
+  }
+  render();
+ }
+ week.onchange = render;
+ select.onchange = () => updateWeeks('');
+ updateWeeks(previous === select.value ? week.value : '');
 }
 async function load() {
  const { users, monthlyBudgets } = await App.api('/api/users?monthlyBudgets=1');

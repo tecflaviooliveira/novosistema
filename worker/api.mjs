@@ -14,6 +14,29 @@ const REFUSAL_SITUATIONS = [
 ];
 const enc = new TextEncoder();
 const now = () => new Date().toISOString();
+function productionWeeks(key, daily) {
+  const [year, month] = key.split('-').map(Number);
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const weeks = {};
+  let index = 0;
+  for (let day = 1; day <= days; day++) {
+    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
+    // Keep a partial opening week with the first full week and any overflow in week four.
+    if (!index) index = 1;
+    else if (weekday === 1 && day >= 8 && index < 4) index++;
+    const week = weeks[index] ??= { start: day, total: 0, taxaTotal: 0, aprovadaTotal: 0 };
+    week.end = day;
+    const entry = daily?.get(key + '-' + String(day).padStart(2, '0'));
+    if (entry) {
+      week.total += entry.total;
+      week.taxaTotal += entry.taxaTotal;
+      week.aprovadaTotal += entry.aprovadaTotal;
+    }
+  }
+  return weeks;
+}
+
 const emptyData = name => ({ records: [], archivedRecords: [], monthlyReports: [], tecnico: name });
 const normalizeOSNumber = value => String(value || '').trim().toUpperCase();
 const productionOSKey = (os, status) => `${os}|${status || 'orcamento'}`;
@@ -413,7 +436,29 @@ export async function handleApi(request, env) {
         if (searchParams.get('monthlyBudgets') === '1') {
           const monthlyRows = await db.prepare(`SELECT user_id, json_extract(payload, '$.monthlyReports') AS reports FROM user_data`).all();
           const reportsByUser = new Map(monthlyRows.results.map(row => [row.user_id, JSON.parse(row.reports || '[]')]));
-          for (const account of users) account.monthlyReports = reportsByUser.get(account.id) || [];
+          // Use the same deduplicated archive as the monthly reports, including historical data.
+          const daily = await db.prepare(`WITH entries AS (
+            SELECT d.user_id, json_extract(r.value, '$.data') AS day,
+              json_extract(r.value, '$.status') AS status, json_extract(r.value, '$.taxa') AS fee,
+              json_extract(r.value, '$.valor') AS amount
+            FROM user_data d, json_each(d.payload, '$.archivedRecords') r
+          )
+          SELECT user_id, day,
+            COUNT(*) AS total, SUM(CASE WHEN status = 'aprovada' THEN amount ELSE 0 END) AS aprovadaTotal,
+            SUM(CASE WHEN status = 'orcamento' AND fee = 'taxa' THEN 100
+                     WHEN status = 'orcamento' AND fee = 'outros' THEN amount ELSE 0 END) AS taxaTotal
+          FROM entries WHERE strftime('%w', day) BETWEEN '1' AND '5' GROUP BY user_id, day`).all();
+          const byUser = new Map();
+          for (const { user_id, day, ...values } of daily.results) {
+            if (!byUser.has(user_id)) byUser.set(user_id, new Map());
+            byUser.get(user_id).set(day, values);
+          }
+          for (const account of users) {
+            account.monthlyReports = reportsByUser.get(account.id) || [];
+            for (const report of account.monthlyReports) {
+              report.weeks = productionWeeks(report.key, byUser.get(account.id));
+            }
+          }
           return json({ users, monthlyBudgets: await readMonthlyBudgets(db) });
         }
         return json({ users });

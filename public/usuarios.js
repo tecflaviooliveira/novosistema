@@ -138,8 +138,8 @@ async function deleteUser(user, button) {
   button.disabled = false;
  }
 }
-function renderProductionRanking(users, start, end, weekdaysOnly) {
- const { rows, total, leaders } = getProductionRanking(productionInRange(users, start, end, weekdaysOnly));
+function renderProductionRanking(users, start, end) {
+ const { rows, total } = getProductionRanking(productionInRange(users, start, end));
  const number = new Intl.NumberFormat('pt-BR');
  const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -147,7 +147,7 @@ function renderProductionRanking(users, start, end, weekdaysOnly) {
  const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
  const goalProgress = (value, goal) => percent.format(value / goal * 100) + '%';
  const summary = document.getElementById('productionRankingSummary');
- summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !start ? 'Ainda não há produção registrada.' : !total ? 'Não há valor de produção registrado neste período.' : leaders.length === 1 ? `Maior valor no período: ${leaders[0].name}, com ${currency.format(leaders[0].totalValue)}.` : `Empate no maior valor do período: ${leaders.map(user => user.name).join(', ')}, com ${currency.format(leaders[0].totalValue)} cada.`;
+ summary.textContent = !rows.length ? 'Nenhum técnico de produção cadastrado.' : !start ? 'Ainda não há produção registrada.' : '';
  const body = document.getElementById('productionRankingBody'); body.replaceChildren();
  for (const user of rows) {
   const row = document.createElement('tr');
@@ -164,7 +164,7 @@ function renderProductionRanking(users, start, end, weekdaysOnly) {
  const label = document.createElement('th');
  label.scope = 'row';
  label.colSpan = 2;
- label.textContent = '----';
+ label.textContent = 'Total geral';
  label.style.textAlign = 'center';
  label.setAttribute('aria-label', 'Total geral');
  totals.append(label);
@@ -188,11 +188,13 @@ function updateProductionRanking(users) {
  if (months.includes(previous)) select.value = previous;
  const start = document.getElementById('rankingStart');
  const end = document.getElementById('rankingEnd');
- const weekdays = document.getElementById('rankingWeekdays');
+ const printButton = document.getElementById('printRanking');
+ const printDates = document.getElementById('rankingPrintDates');
+ printButton.onclick = () => window.print();
  const reset = document.getElementById('rankingReset');
  const custom = new Option('Período personalizado', '');
  select.add(custom);
- for (const control of [start, end, weekdays, reset]) control.disabled = !months.length;
+ for (const control of [start, end, reset]) control.disabled = !months.length;
  function render() {
   let error = '';
   if (months.length) {
@@ -200,30 +202,34 @@ function updateProductionRanking(users) {
    else if (start.value > end.value) error = 'A data final deve ser igual ou posterior à inicial.';
    else if (users.some(u => u.role === 'user' && !u.dailyReports)) error = 'Dados diários indisponíveis. Atualize o comparativo.';
   }
+  printButton.disabled = true;
+  printDates.textContent = '';
   if (error) {
    document.getElementById('productionRankingSummary').textContent = error;
    document.getElementById('productionRankingTable').hidden = true;
    return;
   }
-  renderProductionRanking(users, start.value, end.value, weekdays.checked);
+  renderProductionRanking(users, start.value, end.value);
+  if (!document.getElementById('productionRankingTable').hidden) {
+   const format = date => date.split('-').reverse().join('/');
+   printDates.textContent = 'Período de ' + format(start.value) + ' até ' + format(end.value);
+   printButton.disabled = false;
+  }
  }
  function fullMonth(key) {
   select.value = key;
   start.value = key ? key + '-01' : '';
   end.value = key ? new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5)), 0)).toISOString().slice(0, 10) : '';
-  weekdays.checked = false;
   render();
  }
  function changeDates() {
-  if (select.value) weekdays.checked = true;
   select.value = '';
   render();
  }
  start.oninput = end.oninput = changeDates;
- weekdays.onchange = () => { select.value = ''; render(); };
  select.onchange = () => {
   if (select.value) fullMonth(select.value);
-  else { weekdays.checked = true; start.focus(); render(); }
+  else { start.focus(); render(); }
  };
  reset.onclick = () => fullMonth(months.includes(start.value.slice(0, 7)) ? start.value.slice(0, 7) : months[0]);
  if (months.length && !previous && (start.value || end.value)) {

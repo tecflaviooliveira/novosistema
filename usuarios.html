@@ -14,6 +14,47 @@
   #productionRankingTable :is(th, td) { padding: 8px 4px; white-space: normal; overflow-wrap: anywhere; letter-spacing: normal; color: black }
   #productionRankingTable tfoot { display: table-row-group }
 }
+@media screen {
+  body { background:#f4f8f8 }
+  #adminContent { --ink:#123436; --muted:#526c70; --accent:#087569; --line:#dbe8e6; color:var(--ink); margin-block:28px 48px }
+  #adminContent .brand { margin-bottom:6px; color:var(--accent) }
+  #adminHeading { font-size:clamp(26px,4vw,34px); letter-spacing:-1px }
+  #adminContent > .muted { margin:0 0 24px }
+  #adminContent .panel { min-width:0; border-radius:17px; margin:0 0 18px; box-shadow:0 5px 20px #12343607 }
+  #adminContent .grid { gap:16px; margin-bottom:18px }
+  #adminContent .grid article { margin:0; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:12px }
+  #adminContent .grid article :is(.muted,h2) { font-size:15px; margin:0; font-weight:600; line-height:1.5 }
+  #adminContent .stat { line-height:1.15; color:var(--accent); letter-spacing:-1px; font-variant-numeric:tabular-nums }
+  #adminContent .grid article:last-child { color:white; border:none; background:radial-gradient(circle at 100% 110%,#119385,transparent 65%),linear-gradient(110deg,#0b3037,#095a56) }
+  #adminContent .grid a::after { content:" →"; margin-left:12px }
+  #adminContent section.panel h2 { display:flex; align-items:center; gap:10px; letter-spacing:-.4px; margin-bottom:12px }
+  #adminContent section.panel h2::before { content:""; background:#0b927f; width:4px; height:20px; border-radius:4px; flex:none }
+  #adminContent section.panel .muted { font-size:14px; margin:10px 0 18px }
+  #adminContent :is(label,input,select) { min-width:0; max-width:100% }
+  #adminContent :is(input,select) { border-radius:10px; border-color:#cbdedb; background:#fbfdfd; height:44px; font-weight:400 }
+  #adminContent :is(input,select):focus { outline-color:#9ee9db }
+  #adminContent :is(button,.button):not(.actions *) { font-size:14px; border-radius:10px; padding:12px 18px; min-height:44px }
+  #adminContent .secondary { background:#e8f6f3; color:#105e54 }
+  #adminContent .message:empty { display:none }
+  #adminContent .table-scroll { border:1px solid var(--line); border-radius:12px; margin:16px 0; font-variant-numeric:tabular-nums }
+  #adminContent thead th { background:#edf6f5; color:#3c6060; letter-spacing:.6px }
+  #adminContent tbody tr:hover { background:#f4fbfa }
+  #adminContent tbody tr:last-child > * { border-bottom:none }
+  #adminContent .badge:not(.inactive) { background:#def6ed; color:#096652 }
+  #productionRankingBody td:first-child { font-weight:700; color:var(--accent) }
+  #rankingPanel > div[style] { padding:14px; border-radius:12px; background:#f4f8f8 }
+  #rankingPanel > div[style] label { flex:1 1 155px }
+  @media(max-width:780px) {
+    #adminContent .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+    #adminContent .grid article { padding:15px }
+    #adminContent .grid article:last-child { grid-column:1/-1; flex-direction:row; align-items:center; flex-wrap:wrap }
+    #adminContent .grid article .muted { font-size:14px }
+    #adminContent .form-grid { grid-template-columns:minmax(0,1fr) }
+    #adminContent :is(#rankingPanel,#createUser) button { width:100% }
+    #adminContent table.users { min-width:540px }
+    #adminContent table.monthly-budgets { min-width:340px }
+  }
+}
 </style></head><body><main class="workspace" id="adminContent" hidden><p class="brand">ADMINISTRAÇÃO</p><h1 id="adminHeading">Técnicos e produção</h1><p class="muted">Cadastre acessos e consulte os resultados de cada pessoa da equipe.</p><section id="panelProducao" aria-label="Produção dos técnicos"><section class="grid"><article class="panel"><p class="muted">Técnicos cadastrados</p><p class="stat" id="userCount">0</p></article><article class="panel"><p class="muted">O.S de toda a equipe</p><p class="stat" id="totalCount">0</p></article><article class="panel"><h2>Visão geral</h2><a class="button secondary" href="/relatorio-producao.html">Ver relatório</a></article></section>
 <section class="panel" aria-labelledby="monthlyBudgetsHeading">
   <h2 id="monthlyBudgetsHeading">Orçamentos e aprovações por mês</h2>

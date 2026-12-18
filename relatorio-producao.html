@@ -346,6 +346,59 @@
     }
 
   </style>
+  <style media="screen">
+    body { padding:0 0 32px; background:#f4f8f8 }
+    .report-page,.report-toolbar {
+      --text:#123436; --muted:#516b71; --border:#dae7e6; --accent:#087569;
+      width:min(1040px,92%); color:var(--text);
+    }
+    .report-page { min-height:0; background:transparent; overflow:visible; box-shadow:none }
+    .report-toolbar,.report-page :is(.summary-card,.table-card,#emptyState) {
+      background:white; border:1px solid var(--border); border-radius:17px; box-shadow:0 5px 16px #0c353908;
+    }
+    .report-toolbar { margin:24px auto 18px; padding:16px; gap:14px }
+    .report-toolbar .controls { flex:1 1 auto; gap:10px }
+    .report-toolbar :is(select,.btn) { min-height:44px; border-radius:10px; background:white; color:var(--text) }
+    .report-toolbar .btn { color:white; background:var(--accent); padding-inline:18px; font-weight:600 }
+    .report-toolbar .btn:first-of-type:not([hidden]),.report-toolbar .btn[hidden]+.btn { margin-left:auto }
+    .report-toolbar .btn:disabled { background:#edf3f3; color:#56676a; cursor:default; opacity:1 }
+    .report-toolbar :focus-visible { outline:3px solid #69d9bd; outline-offset:2px }
+    .report-page header {
+      padding:28px 32px; border-radius:17px; color:white;
+      background:radial-gradient(ellipse at 85% 110%,#119385,transparent 55%),linear-gradient(110deg,#0b3037,#095a56);
+    }
+    .report-page .header-left::before { content:"Controle de produção"; display:block; font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:#88efce; margin-bottom:9px }
+    .report-page .header-left h1 { font-size:clamp(24px,3vw,32px); letter-spacing:-.8px; overflow-wrap:anywhere }
+    .report-page #headerSub { color:#d4eeeb; font-size:15px }
+    .report-page .main { padding:18px 0 0 }
+    .report-page :is(.summary-card,.table-card) { padding:clamp(16px,2vw,26px) }
+    .report-page .statistics-card:first-of-type { margin-top:0 }
+    .report-page h2 { text-transform:none; color:var(--text); font-weight:700; font-size:19px; letter-spacing:-.3px; margin-bottom:16px }
+    .report-page #emptyState { padding:56px 16px }
+    #emptyState::before {
+      content:""; display:block; width:56px; height:56px; margin:0 auto 18px; border-radius:18px;
+      background:linear-gradient(#087569,#087569) 14px 29px/6px 12px,linear-gradient(#087569,#087569) 25px 16px/6px 25px,linear-gradient(#087569,#087569) 36px 22px/6px 19px,#dcf7ef; background-repeat:no-repeat;
+    }
+    #emptyState a { color:#087569; font-weight:600 }
+    .report-page thead th { background:#edf6f4; color:#245953; padding-block:13px }
+    .report-page tbody tr:hover { background:#f2faf8 }
+    .report-page .refusal-table-wrap { overflow-x:auto; margin:0 }
+    .report-page .refusal-report table { min-width:660px }
+    .report-page .models-table { table-layout:fixed; overflow-wrap:anywhere }
+    .report-page .summary-value { color:var(--accent); font-size:22px }
+    @media (min-width:800px) {
+      .report-page .summary-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px }
+      .report-page .summary-item { display:block; background:#f4f8f8; border:0; border-radius:12px; padding:16px }
+      .report-page .summary-item:last-child { grid-column:span 2; background:#def5ef }
+      .report-page .summary-item dd { text-align:left; margin-top:8px }
+    }
+    @media (max-width:600px) {
+      .report-toolbar .controls { width:100% }
+      .report-toolbar .controls :is(select,.btn) { flex:1 1 145px; max-width:100% }
+      .report-page header { padding:22px 18px }
+      .report-page .models-table :is(th,td) { padding-inline:5px }
+    }
+  </style>
 </head>
 <body>
 
@@ -1394,7 +1447,7 @@
       if (!refusalsLoaded && !monthlyBudgets) return;
       printButton.disabled = false;
     } else {
-      title.textContent = '📊 Relatório de Produção';
+      title.textContent = 'Relatório de Produção';
       const data = await App.loadData();
       allRecords = mergeDetailedRecords(data.archivedRecords, data.records);
       monthlyReports = data.monthlyReports;

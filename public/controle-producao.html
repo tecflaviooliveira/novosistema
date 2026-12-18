@@ -901,6 +901,54 @@
         break-after: auto;
       }
     }
+    @media screen {
+      body { background:#f4f8f8; font-family:"Segoe UI",system-ui,sans-serif }
+      main, .app.table-hidden { min-height:0 }
+      .app.table-hidden { grid-template-columns:minmax(0,1fr); margin:16px auto }
+      .app .panel {
+        --accent:#087569; --accent-strong:#07584f; --soft-line:#d8e6e4;
+        color:#123436; border-radius:17px; box-shadow:0 10px 32px #1234360d;
+        min-width:0; padding:clamp(16px,3vw,30px)
+      }
+      .table-hidden .panel { width:min(820px,100%) }
+      .panel h1 {
+        padding:22px 24px; margin:0 0 18px; border-radius:14px; color:white;
+        background:radial-gradient(ellipse at 92% 105%,#119385,transparent 55%),linear-gradient(110deg,#0b3037,#095a56);
+        font-size:clamp(22px,3vw,29px); letter-spacing:-.6px
+      }
+      .panel h1::before { content:"Ordens de serviço"; display:block; color:#88efce; font-size:11px; text-transform:uppercase; letter-spacing:1.6px; margin-bottom:8px }
+      .panel .nav-links { position:relative; margin:0 0 20px; padding-bottom:16px; border-bottom:1px solid var(--soft-line) }
+      .panel .nav-links a,.panel .nav-links > button,.panel #optionsToggle {
+        border-radius:9px; min-height:39px; padding:8px 14px; font-size:13px; font-weight:600; background:#eff7f6; border-color:transparent
+      }
+      .panel #deleteOs { background:#fff1ef; color:#9f3131 }
+      .panel .nav-links :is(a,button):hover { border-color:currentColor }
+      .panel .options-menu { position:static }
+      .panel .options-submenu { width:min(370px,100%); left:50%; transform:translateX(-50%); top:calc(100% - 12px); border-radius:14px; padding:10px; max-height:60vh; overflow:auto }
+      .panel .search-row { grid-template-columns:minmax(0,1fr) auto }
+      .panel .search-row input { min-width:0 }
+      .panel #entryForm { gap:16px }
+      #entryForm > * { min-width:0 }
+      #entryForm :is(fieldset,.actions) { grid-column:1/-1 }
+      #entryForm label,.panel .field-title { color:#274748; font-size:14px; font-weight:600; margin-bottom:7px }
+      #entryForm > div > input:not(.is-invalid):not(:focus) { border-color:#c5d8d6 }
+      #entryForm > div > input { min-width:0; min-height:44px; border-radius:10px }
+      .panel .status-grid label { position:relative; margin:0 }
+      .panel .status-grid span { border-radius:10px; min-height:44px; font-weight:600; border-color:#c5d8d6 }
+      .panel .status-grid input:checked + span { color:#07584f; background:#dbf6ef; border-color:var(--accent) }
+      .panel .status-grid input:focus-visible + span { outline:3px solid #087569; outline-offset:2px }
+      #entryForm .primary { min-height:46px; border-radius:10px; font-size:15px }
+      #entryForm .primary:hover { background:#07584f }
+      .panel .message:empty { display:none }
+      .panel .stats { color:#126559; font-size:14px }
+      .panel .data-box { margin-top:18px; padding-top:16px }
+      .panel .note { color:#516b71; line-height:1.55; margin-bottom:0 }
+    }
+    @media screen and (min-width:700px) {
+      .table-hidden #entryForm { grid-template-columns:repeat(2,minmax(0,1fr)) }
+      .table-hidden .status-grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
+      .table-hidden #editOs { margin-left:auto }
+    }
   </style>
 </head>
 <body>

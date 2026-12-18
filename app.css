@@ -37,3 +37,91 @@
 .actions .user-actions-popover button:hover{background:#eef3f4;filter:none}
 .actions .user-actions-popover button.danger{color:#a12635}
 .actions .user-actions-popover button.danger:hover{background:#fff0f0}
+
+/* Entrada e painel */
+.dashboard,.auth-shell { --ink:#123436; --accent:#087569; --muted:#516b71; color:var(--ink); background:#f4f8f8 }
+body .account-bar { padding:16px max(5%, (100% - 1040px)/2); gap:8px; color:#153938 }
+body .account-bar strong { display:flex; align-items:center; gap:12px; overflow-wrap:anywhere }
+body .account-bar strong:before,.auth-card .brand:before { content:""; display:inline-block; width:36px; height:36px; flex:none; border-radius:11px; background:linear-gradient(white,white) 9px 18px/4px 9px, linear-gradient(white,white) 16px 13px/4px 14px, linear-gradient(white,white) 23px 8px/4px 19px,#087569; background-repeat:no-repeat }
+body .account-bar :is(a,button) { background:transparent; color:#355458 }
+body .account-bar :is(a,button):hover,body .account-bar [aria-current] { background:#def5ef; color:#07675d; text-decoration:none }
+.dashboard .workspace { width:min(90%,1040px); margin:30px auto; padding:0 }
+body .cloud-status { padding:9px max(5%, (100% - 1040px)/2) }
+body .cloud-status[data-state=ok] { background:#e3f5ef; color:#176558 }
+body .cloud-status:before { content:""; display:inline-block; width:7px; height:7px; margin-right:9px; border-radius:50%; background:currentColor }
+.welcome { position:relative; padding:36px 34% 36px 38px; border-radius:22px; background:radial-gradient(ellipse at 85% 110%,#119385,transparent 55%),linear-gradient(110deg,#0b3037,#095a56); color:white; overflow-wrap:anywhere }
+.layers { position:absolute; right:3%; top:50%; transform:translateY(-50%); width:30%; max-height:98% }
+.welcome .brand { color:#88efce; text-transform:uppercase; margin-bottom:14px }
+.welcome h1 { font-size:clamp(30px,4vw,40px); letter-spacing:-1.3px }
+.welcome .muted { margin:0; color:#d4eeeb; max-width:510px }
+.shortcuts { margin:29px 0 16px; font-size:21px }
+.dashboard .panel { border-radius:17px; border-color:#dae7e6; box-shadow:0 5px 16px #0c353908 }
+.dashboard article { margin:0; padding:26px; display:flex; flex-wrap:wrap; align-content:flex-start; gap:10px; align-items:center }
+.module-icon { width:46px; padding:11px; border-radius:14px; background:#dcf7ef; color:#087569; margin-right:4px }
+.dashboard article:has(#reportLink) .module-icon { color:#415bb2; background:#e9eeff }
+.dashboard article h2 { margin:0; font-size:21px }
+.dashboard article p { width:100%; margin:3px 0 11px; font-size:15px }
+.dashboard .button,.auth-card button { border-radius:10px; font-size:14px; padding:13px 19px }
+.dashboard .button:after { content:" →"; margin-left:10px }
+.dashboard .button.secondary { color:#135b54; background:#eff7f6 }
+.dashboard .button:hover,.auth-card button:hover { background:#05574f; color:white }
+.dashboard .workspace>.panel { margin-top:20px; padding:19px 25px; background:#eaf2f2; box-shadow:none }
+.dashboard .workspace>.panel h2 { margin-bottom:4px; font-size:16px }
+.dashboard .workspace>.panel p,.auth-card #help { font-size:14px; margin:0 }
+.auth-shell { background:radial-gradient(circle at 15% 5%,#b2eee2,transparent 46%),linear-gradient(135deg,#f7fbfb,#d7ebe8) }
+.auth-card { border-radius:24px; box-shadow:0 24px 70px #12483e18 }
+.auth-card .brand { display:flex; align-items:center; gap:12px; letter-spacing:1.3px }
+.auth-card input:focus { outline-color:#9ee9db }
+.auth-card button[type=submit] { margin-top:22px }
+.auth-card .message:empty { display:none }
+@media(max-width:760px){
+ .dashboard .grid { grid-template-columns:1fr; gap:14px }
+ .dashboard .workspace { margin-top:18px }
+ .welcome { padding:24px }
+ .layers { display:none }
+ .dashboard article { padding:20px }
+ body .account-bar { gap:4px }
+ body .account-bar strong { width:100%; margin-bottom:6px }
+ body .account-bar :is(a,button) { padding:7px; font-size:13px }
+ .auth-shell { padding:14px }
+}
+
+@media screen {
+  body .account-bar { background:white; border-bottom:1px solid #dae7e6; font-family:"Segoe UI",system-ui,sans-serif }
+  body .account-bar :is(a,button):focus-visible { outline-color:#149b85 }
+  body .cloud-status { font:13px/1.5 "Segoe UI",system-ui,sans-serif; text-align:left }
+  .operations { --ink:#123436; --muted:#50696d; --accent:#087569; --line:#dae7e6; color:var(--ink); background:#f4f8f8 }
+  .operations .workspace { width:min(90%,1040px); padding:0; margin:30px auto }
+  .operations header { background:radial-gradient(circle at 95% 120%,#138578,transparent 45%),linear-gradient(110deg,#0b3037,#095a56); border-radius:20px; padding:28px 32px; margin-bottom:22px; color:white }
+  .operations .brand { color:#88efce; margin-bottom:8px }
+  .operations h1 { font-size:clamp(25px,4vw,33px); letter-spacing:-.9px }
+  .operations p.muted { font-size:15px; margin:8px 0 16px }
+  .operations header .muted { color:#d4eeeb; margin-bottom:0; max-width:790px }
+  .operations .panel { padding:28px; border-radius:17px; box-shadow:0 5px 16px #0c353908; margin-bottom:20px }
+  .operations h2 { display:flex; align-items:center; gap:11px; font-size:21px }
+  .operations h2:before { content:""; width:5px; height:21px; border-radius:3px; background:#12a18c }
+  .operations .message:empty { display:none }
+  .operations .panel>button,.operations form button { border-radius:11px; padding:13px 19px; font-size:15px; margin-top:5px }
+  .operations button.secondary { background:#e8f5f2; color:#075f54 }
+  .operations table { min-width:690px }
+  .operations table th { background:#eff6f5; color:#38595a }
+  .operations tbody tr:hover { background:#f5faf9 }
+  .operations .table-scroll { border:1px solid var(--line); border-radius:12px }
+  .operations tr:last-child td { border-bottom:0 }
+  #refusalForm .form-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #refusalForm .refusal-menu { margin:24px 0; border-radius:12px; border-color:#c6d9d6; background:#f6faf9 }
+  #refusalForm summary { padding:17px }
+  #refusalForm summary span { color:#14685e }
+  #refusalForm input:not([type=checkbox]),#refusalForm textarea,.auth-card input { border:1px solid #c0d4d2; border-radius:10px; padding:13px; font-size:16px; font-weight:400; min-width:0 }
+  #refusalForm :is(input,textarea,summary):focus-visible { outline:3px solid #9ee9db }
+  #refusalForm label,.auth-card label { gap:9px }
+  .auth-card .brand { color:#087569 }
+  .auth-card h1 { font-size:30px }
+  @media(max-width:760px) {
+    #refusalForm .form-grid { grid-template-columns:1fr }
+    .operations .workspace { margin:18px auto }
+    .operations .panel,.operations header { padding:19px }
+    .operations .panel>button,.operations form button { width:100% }
+    #refusalForm summary span { display:block; margin:6px 0 0 }
+  }
+}

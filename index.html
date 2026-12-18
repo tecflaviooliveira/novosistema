@@ -6,29 +6,42 @@
   <title>Controle de Produção</title>
   <link rel="stylesheet" href="/app.css">
 </head>
-<body>
+<body class="dashboard">
   <main class="workspace">
-    <p class="brand">CONTROLE DE PRODUÇÃO · NUVEM</p>
+    <header class="welcome"><svg class="layers" aria-hidden="true" viewBox="0 0 320 210" fill="none">
+<defs><linearGradient id="sheet" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#90f5da"/></linearGradient>
+<path id="tile" d="M63 69Q53 63 64 57L149 14Q160 8 171 14L256 57Q267 63 257 69L171 113Q160 119 149 113Z"/></defs>
+<g stroke="#74ffdd" opacity=".32" stroke-dasharray="4 5"><path d="M0 43L320 203M0 203L320 43M0 94L230 209M90 209L320 94"/></g>
+<use href="#tile" y="77" fill="#0b766d" stroke="#53eac7"/><use href="#tile" y="53" fill="#10ae92" stroke="#80ffdc"/>
+<use href="#tile" y="29" fill="#54dbb6" stroke="#aeffea"/><use href="#tile" y="6" fill="#78cfc0"/><use href="#tile" fill="url(#sheet)"/>
+<g transform="matrix(1 .5 -1 .5 160 27)" stroke="#098574" stroke-width="6" stroke-linecap="round"><path d="M10 21l5 5 9-12M10 42l5 5 9-12M36 22h28M36 43h21"/></g>
+<path d="M55 14v24M43 26h24M272 112v18M263 121h18" stroke="#aeffe6" stroke-width="3" stroke-linecap="round"/></svg><p class="brand">Controle de produção</p>
     <h1 id="greeting">Controle de Produção</h1>
     <p class="muted" id="systemIntro">Cadastre suas ordens de serviço e acompanhe seus resultados de qualquer dispositivo.</p>
+    </header>
+    <h2 class="shortcuts">Acesso rápido</h2>
     <section class="grid">
       <article class="panel" data-production-only hidden>
+        <svg class="module-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM9 14h6m-3-3v6"/></svg>
         <h2>Minha produção</h2>
-        <p class="muted">Inserir, editar e imprimir suas ordens de serviço.</p>
+        <p class="muted">Cadastre, edite e imprima suas ordens de serviço.</p>
         <a class="button" href="/controle-producao.html">Cadastrar O.S</a>
       </article>
       <article class="panel" data-refused-only hidden>
+        <svg class="module-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5zM9 9l6 6m0-6-6 6"/></svg>
         <h2>O.S. recusadas</h2>
         <p class="muted">Registre uma recusa de manutenção.</p>
         <a class="button" href="/os-recusadas.html">Cadastrar O.S. recusada</a>
       </article>
       <article class="panel">
+        <svg class="module-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-5m5 5V6m5 10V9"/></svg>
         <h2>Relatórios</h2>
         <p class="muted" id="reportDescription">Resumo da produção e modelos mais frequentes.</p>
         <a class="button secondary" id="reportLink" href="/relatorio-producao.html">Ver relatório</a>
         <a class="button secondary" href="/relatorio-producao.html#recusadas" data-admin-only hidden>Estatística</a>
       </article>
       <article class="panel" data-admin-only hidden>
+        <svg class="module-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-2a5 5 0 00-5-5H7a5 5 0 00-5 5v2M12 7a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0M16 4q6 3 0 7m1 4q5 0 5 6"/></svg>
         <h2>Administração</h2>
         <p class="muted">Gerencie acessos e consulte a produção de toda a equipe.</p>
         <a class="button secondary" href="/usuarios.html">Gerenciar usuários</a>
@@ -36,7 +49,7 @@
     </section>
     <section class="panel" data-production-only hidden>
       <h2>Dados da produção</h2>
-      <p class="muted">Cada técnico tem sua própria produção. Os registros ficam disponíveis ao entrar com a mesma conta em outro dispositivo. Use “Salvar PDF” na ficha para baixar uma cópia.</p>
+      <p class="muted">Acesse seus registros em qualquer dispositivo com a mesma conta. Para baixar uma cópia, use “Salvar PDF” na ficha.</p>
     </section>
   </main>
   <script type="module">
